@@ -69,6 +69,11 @@ begin
     'intake', (select count(*) from maean_review.docs where i = pid and pid <> ''),
     'events', coalesce((select jsonb_agg(data order by data->>'d') from maean_review.events), '[]'),
     'mates', coalesce((select jsonb_agg(jsonb_build_object('name', o.data->>'name', 'dept', o.data->>'dept') order by o.id) from maean_review.people o, maean_review.people m where m.id = pid and o.id <> pid and o.data->>'dept' = m.data->>'dept'), '[]'),
+    -- 업무부장에게는 같은 부서 선생님들의 분장 업무와 문서 제목을 보여 줍니다
+    'team', (select coalesce(jsonb_agg(jsonb_build_object('name', o.data->>'name', 'role', o.data->>'role', 'duties', o.data->'duties',
+               'docs', coalesce((select jsonb_agg(jsonb_build_object('d',x.d,'m',x.m,'t',x.t) order by x.d) from maean_review.docs x where x.p = o.id and x.t <> ''), '[]')) order by o.id), '[]')
+             from maean_review.people o, maean_review.people m where m.id = pid and o.id <> pid and o.data->>'dept' = m.data->>'dept'
+               and m.data->>'role' ~ '부장' and m.data->>'role' !~ '학년부장'),
     'school', (select v from maean_review.settings where k='school'),
     'months', (select jsonb_object_agg(mm, n) from (select substr(d,6,2)::int mm, count(*) n from maean_review.docs group by 1) q),
     'last', (select max(d) from maean_review.docs),
@@ -142,6 +147,10 @@ begin
   perform maean_review.need(code, 'admin');
   if kind = 'docs' then
     insert into maean_review.docs (k,d,m,p,i,t,w) select x->>'k', x->>'d', x->>'m', coalesce(x->>'p',''), coalesce(x->>'i',''), coalesce(x->>'t',''), coalesce(x->'w','[]') from jsonb_array_elements(rows) x on conflict (k) do nothing;
+    get diagnostics n = row_count;   -- 같은 문서를 다시 올리면 비어 있던 제목만 채웁니다
+    update maean_review.docs d set t = x.t from (select x->>'k' k, coalesce(x->>'t','') t, coalesce(x->>'p','') p from jsonb_array_elements(rows) x) x
+      where d.k = x.k and d.t = '' and x.t <> '' and d.p = x.p;
+    return n;
   elsif kind in ('people','events','topics') then
     execute format('insert into maean_review.%I select x->>''id'', x from jsonb_array_elements($1) x on conflict (id) do update set data = excluded.data', kind) using rows;
   elsif kind = 'school' then update maean_review.settings set v = rows where k = 'school';

@@ -65,7 +65,7 @@
       const hide = r[c.open] === '비공개' || SENSITIVE.test(title) || (who && who.grp === '행정실' && r[c.open] !== '공개');
       const intake = made ? '' : ((by[r[c.dr]] || [])[0] || {}).id || '';
       return { k: r[c.no].replace(/^.*-/, '') + '@' + r[c.dt].replace(/\D/g, ''), d: r[c.dt].slice(0, 10), m: made ? 'P' : 'R', p, i: intake,
-        t: (unsure || (made && p && !hide)) ? clean(title).slice(0, 110) : '', w: p ? themesOf(title) : [] };
+        t: (unsure || (p && !hide)) ? clean(title).slice(0, 110) : '', w: p ? themesOf(title) : [] };
     });
   }
 
@@ -82,5 +82,43 @@
     let busy = null; for (const m in months) { const n = months[m].P + months[m].R; if (n && (!busy || n > busy.n)) busy = { m: +m, n }; }
     return { total: docs.length, made: made.length, got: docs.length - made.length, months, themes: top, days, busy, first: titled.find(x => !FIN.test(x.t)) || titled[0] || null, hl };
   }
-  root.Engine = { parseCSV, decode, toDocs, summarize, clean, themesOf, THEMES };
+
+  /* 문서 제목 → 사업 이름. '계획', '결과 보고', '제출' 같은 꼬리를 떼고 같은 사업끼리 묶습니다. */
+  const TW = '계획서?|결과(?: ?보고서?)?|보고서?|제출|신청서?|안내문?|알림|협조|요청|재요청|개최|구입|품의|집행|지급|요구|수정|변경|재안내|배부|배정|확인|협의|회신|조사|공고|선정|모집|참가|참여|등록|명단|현황|자료|일정|실적|점검|자체점검|심의|안건|서류|성립전|운영비|교재|물품|검토|통보|송부|발송|운영|실시|추진|시행|결과물',
+    TAIL = new RegExp('(?:\\s+(?:및|관련|대상|에 ?대한|을 ?위한))?\\s+(?:' + TW + ')$'), TAIL2 = /(?:운영|실시)?(?:계획서?|결과보고서?|운영계획)$/;
+  function pkey(t) {
+    let k = String(t || '').replace(/\[[^\]]*\]|\([^)]*\)|「|」|『|』|‘|’|"|'/g, ' ').replace(/20\d\d(학년도|년도|년)?\.?/g, ' ').replace(/매안초등학교|매안초|매안유치원/g, ' ')
+      .replace(/(제\s?\d+\s?회|\d+\s?차|[12]학기|상반기|하반기|\d+월|\d+분기|\d+\.\d+\.?)/g, ' ').replace(/\s+/g, ' ').trim();
+    for (let i = 0; i < 8; i++) { const n = k.replace(TAIL, '').trim(); if (n === k || n.length < 2) break; k = n; }
+    return k.replace(/[·,\-–]+$/, '').trim();
+  }
+  const bi = s => { s = s.replace(/\s/g, ''); const o = new Set(); for (let i = 0; i < s.length - 1; i++) o.add(s.slice(i, i + 2)); return o; };
+  const sim = (a, b) => { if (!a || !b) return 0; if (a === b) return 1; const A = a.replace(/\s/g, ''), B = b.replace(/\s/g, ''); if (Math.min(A.length, B.length) >= 4 && (A.includes(B) || B.includes(A))) return .9; const x = bi(a), y = bi(b); let n = 0; x.forEach(v => y.has(v) && n++); return n / Math.max(1, Math.min(x.size, y.size)) * (2 * n / (x.size + y.size + 1e-9) > .35 ? 1 : .6); };
+  const STAGE = [['계획', /계획/], ['실시', /실시|운영|개최|시행/], ['결과', /결과|보고/], ['예산', /구입|품의|집행|지급|운영비|예산|요구/], ['신청', /신청|참가|공모|수요조사/]];
+  function projects(docs) {
+    const C = [];
+    docs.filter(x => x.t).slice().sort((a, b) => a.d < b.d ? -1 : 1).forEach(x => {
+      const k = pkey(x.t) || x.t; let best = null, bs = 0;
+      C.forEach(c => { const v = Math.max(...c.keys.slice(-6).map(q => sim(q, k))); if (v > bs) { bs = v; best = c; } });
+      if (best && bs >= .62) { best.items.push(x); best.keys.push(k); } else C.push({ keys: [k], items: [x] });
+    });
+    return C.map(c => {
+      const cnt = {}; c.keys.forEach(k => cnt[k] = (cnt[k] || 0) + 1);
+      const name = Object.entries(cnt).sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0][0];
+      const P = c.items.filter(x => x.m === 'P').length, all = c.items.map(x => x.t).join(' ');
+      return { name, from: c.items[0].d, to: c.items[c.items.length - 1].d, n: c.items.length, P, R: c.items.length - P, stages: STAGE.filter(s => s[1].test(all)).map(s => s[0]), items: c.items };
+    }).sort((a, b) => (b.P > 0) - (a.P > 0) || b.n - a.n || (a.from < b.from ? -1 : 1));
+  }
+  /* 사업을 분장 업무 항목에 나눠 담기. 맞는 항목이 없으면 '그 밖의 일' */
+  function byDuty(list, duties) {
+    const items = (duties || []).filter(d => !/부장$/.test(d)), out = items.map(d => ({ duty: d, list: [] })), etc = { duty: '그 밖의 일', list: [] };
+    const tw = d => new Set(themesOf(d));
+    list.forEach(p => {
+      const th = new Set(themesOf(p.name + ' ' + p.items.map(x => x.t).join(' '))); let b = -1, bs = 0;
+      items.forEach((d, i) => { const v = sim(d, p.name) * 2 + [...tw(d)].filter(x => th.has(x)).length; if (v > bs) { bs = v; b = i; } });
+      (bs >= .9 ? out[b] : etc).list.push(p);
+    });
+    return [...out, etc].filter(x => x.list.length);
+  }
+  root.Engine = { parseCSV, decode, toDocs, summarize, clean, themesOf, THEMES, pkey, projects, byDuty };
 })(typeof window !== 'undefined' ? window : globalThis);

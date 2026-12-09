@@ -20,10 +20,10 @@
     $('form').onsubmit = async e => { e.preventDefault(); try { const l = await API.call('mr_admin_login', { pin: e.target.c.value.trim() }); if (l.error) throw new Error(API.MSG[l.error]); code = l.token; ss.set(code); A = await call('mr_admin_all', {}); draw(); } catch (x) { $('.err').textContent = x.message; } };
   }
   const reload = async () => { A = await call('mr_admin_all', {}); draw(); };
-  const TABS = { now: '제출 현황', resp: '응답 보기', find: '새 주제 찾기', topics: '토의 주제', data: '자료와 설정' };
+  const TABS = { now: '제출 현황', book: '성찰 자료 모음', resp: '응답 보기', find: '새 주제 찾기', topics: '토의 주제', data: '자료와 설정' };
   function draw() {
     app.innerHTML = `<div class="adm"><header><h1>매안의 한 해, 관리자</h1><span class="row noprint"><button class="btn small line" id="re">새로고침</button><button class="link" id="lo">로그아웃</button><a href="#">선생님 화면</a></span></header><div class="tabs" role="tablist">${Object.entries(TABS).map(([k, v]) => `<button role="tab" aria-selected="${k === tab}" data-tab="${k}">${v}</button>`).join('')}</div><div id="v"></div></div>`;
-    $('#lo').onclick = () => { ss.set(''); location.hash = ''; }; $('#re').onclick = () => reload().catch(e => note(e.message)); $$('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; draw(); }); ({ now, resp, find, topics, data })[tab]($('#v'));
+    $('#lo').onclick = () => { ss.set(''); location.hash = ''; }; $('#re').onclick = () => reload().catch(e => note(e.message)); $$('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; draw(); }); ({ now, book, resp, find, topics, data })[tab]($('#v'));
   }
   const count = a => Object.entries(a.reduce((o, k) => (o[k] = (o[k] || 0) + 1, o), {})).sort((x, y) => y[1] - x[1]);
   const bars = l => { const m = Math.max(1, ...l.map(x => x[1])); return l.length ? `<div class="bars">${l.map(([k, n]) => `<div class="bar"><span>${esc(k)}</span><span>${n ? `<i style="width:${n / m * 100}%"></i>` : ''}</span><span>${n}</span></div>`).join('')}</div>` : '<p class="muted">아직 응답이 없습니다.</p>'; };
@@ -36,7 +36,8 @@
       <div class="grid"><section><h2>이어 가고 싶은 것</h2>${bars(count(R.flatMap(b => b.keep.items)).slice(0, 12))}</section><section><h2>바꾸고 싶은 것</h2>${bars(count(R.flatMap(b => b.change.items)).slice(0, 12))}</section><section><h2>바꾸는 방법</h2>${bars(count(R.flatMap(b => b.change.how)))}</section><section><h2>7월의 약속</h2>${bars(count(R.flatMap(b => Object.values(b.promises))))}</section><section><h2>올해의 한 단어</h2>${bars(words.slice(0, 20))}</section></div>`;
     $('#nb').onchange = e => { now.by = e.target.value; draw(); }; $('#c').onclick = e => copy(must.filter(p => !A.done.includes(p.id)).map(p => `${p.grp} ${p.name}`).join('\n'), e.target);
   }
-  const fields = b => [['7월 약속', Object.entries(b.promises).map(([k, x]) => `${x}: ${k}`).join('\n')], ['이어 갈 것', [b.keep.items.join(', '), b.keep.text].filter(Boolean).join('\n')], ['바꿀 것', [b.change.items.join(', ') + (b.change.how.length ? ` (${b.change.how.join(', ')})` : ''), b.change.text].filter(Boolean).join('\n')], ['나눌 이야기', b.idea], ['건의·협의', b.ask], ['한 단어', b.word]];
+  const rowsText = (b, g) => Object.entries(b.rows || {}).filter(([k, r]) => k.startsWith('g.') === g && (r.r || r.b)).map(([k, r]) => `[${r.a}]${r.r ? `\n리뷰\n${r.r}` : ''}${r.b ? `\n빌드업\n${r.b}` : ''}`).join('\n');
+  const fields = b => [['학년 성찰', rowsText(b, true)], ['업무 성찰', rowsText(b, false)], ['학년 한마디', b.gnote || ''], ['7월 약속', Object.entries(b.promises || {}).map(([k, x]) => `${x}: ${k}`).join('\n')], ['이어 갈 것', [b.keep.items.join(', '), b.keep.text].filter(Boolean).join('\n')], ['바꿀 것', [b.change.items.join(', ') + (b.change.how.length ? ` (${b.change.how.join(', ')})` : ''), b.change.text].filter(Boolean).join('\n')], ['나눌 이야기', b.idea], ['건의·협의', b.ask], ['한 단어', b.word]];
   function resp(v) {
     const by = resp.by || '학년·소속별'; const key = by === '부서별' ? r => dept(r) || grp(r) : grp, gs = count(A.responses.map(key)).map(x => x[0]).sort((a, b) => (GR.indexOf(a) + 99) % 99 - (GR.indexOf(b) + 99) % 99);
     v.innerHTML = `<div class="row noprint"><select id="by" aria-label="묶는 방법">${['학년·소속별', '부서별'].map(x => `<option ${x === by ? 'selected' : ''}>${x}</option>`).join('')}</select><button class="btn small" id="csv">엑셀용 CSV 내려받기</button><button class="btn small line" id="pr">모음 인쇄하기</button></div>${gs.map(g => `<h2>${esc(g)}</h2>${A.responses.filter(r => key(r) === g).map(r => `<div class="resp"><b>${esc(who(r))}</b>${dept(r) ? ` <span class="muted">${esc(dept(r))}</span>` : ''} <button class="link noprint muted" data-del="${esc(r.id)}">삭제</button><dl>${fields(r.body).filter(f => f[1] && f[1].trim()).map(f => `<dt>${f[0]}</dt><dd>${esc(f[1])}</dd>`).join('')}</dl></div>`).join('')}`).join('') || '<p class="note">아직 응답이 없습니다. 선생님들께 링크를 보내면 여기에 모입니다.</p>'}`;
@@ -50,6 +51,29 @@
   const match = s => A.topics.filter(t => (t.keywords || []).some(k => k && flat(s).includes(flat(k))));
   function opinions() {
     const o = []; A.responses.forEach(r => { const b = r.body; [['나눌 이야기', b.idea], ['건의·협의', b.ask], ['바꿀 것', b.change.text], ['이어 갈 것', b.keep.text]].forEach(([k, s]) => String(s || '').split(/\n+/).map(x => x.trim()).filter(x => x.length > 3).forEach((x, i) => o.push({ id: r.id + k + i, k, s: x, m: match(x) }))); }); return o;
+  }
+  /* 1학기 성찰 양식과 같은 꼴로 모아 보기 */
+  function book(v) {
+    const by = id => A.responses.filter(r => r.person === id).slice(-1)[0], lines = t => esc(t || '').replace(/\n/g, '<br>'), cell = t => t ? lines(t) : '<span class="muted noprint">비어 있음</span>';
+    const tbl = (head, rows) => `<table class="book"><thead><tr><th>${head}</th><th>2026 리뷰</th><th>2027 빌드업</th></tr></thead><tbody>${rows}</tbody></table>`;
+    const askRow = t => t ? `<tr><th>건의·협의 사항</th><td colspan="2">${lines(t)}</td></tr>` : '';
+    let h = `<div class="row noprint"><button class="btn small" id="pr">인쇄하기</button><span class="muted">제출된 응답으로 1학기 성찰 양식과 같은 꼴을 만듭니다. 한 사람이 여러 번 냈으면 마지막 것을 씁니다.</span></div>`;
+    for (let g = 1; g <= 6; g++) {
+      const head = A.people.find(p => new RegExp(g + '학년부장').test(p.role)), r = head && by(head.id), b = r ? r.body : {}, R = b.rows || {};
+      const notes = A.responses.filter(x => x.body.gnote && ((P(x.person) || {}).tags || []).some(t => t.startsWith('c' + g + '-'))).map(x => `${lines(x.body.gnote)} <span class="muted">[${esc(((P(x.person) || {}).tags || []).find(t => /^c\d-\d$/.test(t)).slice(1))}]</span>`);
+      h += `<section class="sheet"><h2>2026학년도 ${g}학년 교육과정 운영 성찰하기</h2>${head ? `<p class="muted noprint">학년부장 ${esc(head.name)}${r ? '' : ', 아직 제출 전'}</p>` : ''}${tbl('영역', [['g.cur', '교육과정 운영'], ['g.ev', '행사'], ['g.life', '생활지도']].map(([k, a]) => `<tr><th>${a}</th><td>${cell((R[k] || {}).r)}</td><td>${cell((R[k] || {}).b)}</td></tr>`).join('') + askRow(b.ask))}${notes.length ? `<h3>학년 선생님들의 한마디</h3><ul class="notes">${notes.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}</section>`;
+    }
+    const DO = ['교무기획부', '교육연구부', 'IB교육부', '진로인성부', '창의융합교육부', '체육건강부', '자치교육부', '학년교육과정부', '늘봄실', '유치원', '교육행정지원', '관리'], ds = [...new Set([...DO, ...A.people.map(p => p.dept)])].filter(d => d && d !== '행정실' && d !== '돌봄·방과후');
+    ds.forEach(d => {
+      const mem = A.people.filter(p => p.dept === d && !p.optional); if (!mem.length) return;
+      const lead = mem.find(p => /부장/.test(p.role) && !/학년부장/.test(p.role)), rows = [], miss = [];
+      mem.forEach(p => { const r = by(p.id); if (!r) return miss.push(p.name); Object.entries(r.body.rows || {}).filter(([k, x]) => !k.startsWith('g.') && (x.r || x.b)).forEach(([k, x]) => rows.push(`<tr><th>${esc(x.a)}</th><td>${cell(x.r)}</td><td>${cell(x.b)}</td></tr>`)); });
+      const asks = mem.map(p => by(p.id)).filter(r => r && r.body.ask && !/학년부장/.test((P(r.person) || {}).role || '')).map(r => r.body.ask + (lead && r.person === lead.id ? '' : `  [${(P(r.person).duties || [])[0] || P(r.person).name}]`));
+      h += `<section class="sheet"><h2>2026학년도 ${esc(d === '학년교육과정부' ? '학년부장 맡은 업무' : d)} 운영 성찰하기</h2>${miss.length ? `<p class="muted noprint">아직 제출 전: ${miss.map(esc).join(', ')}</p>` : ''}${rows.length || asks.length ? tbl('업무', rows.join('') + askRow(asks.join('\n'))) : '<p class="muted">아직 적힌 내용이 없습니다.</p>'}</section>`;
+    });
+    const all = A.responses.filter(r => r.body.ask).map(r => { const p = P(r.person) || {}, g = (p.role || '').match(/(\d)학년부장/); return [r.body.ask, g ? g[1] + '학년' : p.grp === '늘봄실' || p.grp === '행정실' ? p.grp : (p.duties || [])[0] ? `${p.dept}-${p.duties[0]}` : (p.dept || '명단 외')]; });
+    h += `<section class="sheet"><h2>건의 사항 모음</h2>${all.length ? `<ul class="notes">${all.map(([t, w]) => `<li>${lines(t)} <b>[${esc(w)}]</b></li>`).join('')}</ul>` : '<p class="muted">아직 없습니다.</p>'}</section>`;
+    v.innerHTML = h; $('#pr').onclick = () => print();
   }
   function find(v) {
     const O = opinions(), fresh = O.filter(x => x.k === '나눌 이야기' || !x.m.length), old = O.filter(x => !fresh.includes(x));
