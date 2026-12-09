@@ -1,0 +1,182 @@
+(function () {
+  const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)], { esc } = U, app = $('#app');
+  const store = { get(k) { try { return localStorage.getItem('maean.' + k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('maean.' + k, v); } catch (e) { } } };
+  let code = store.get('code') || '', me = null, R = null, S = null, guest = '';
+  const md1 = d => +d.slice(5, 7) + '.' + +d.slice(8, 10) + '.', kdate = d => +d.slice(5, 7) + '월 ' + +d.slice(8, 10) + '일', fmt = n => Number(n).toLocaleString('ko-KR');
+  const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+  /* 수채화 학교 위의 창문: 세로줄은 주, 층은 요일(위가 월요일). 좌표는 night.webp(900x400)에 맞춥니다 */
+  const START = Date.UTC(2026, 2, 2), DAY = 864e5, WEEKS = 45;
+  function windows(lit) {
+    let s = ''; const j = (i, k) => (((i * 7919 + k * 104729) % 97) / 97 - .5) * 2.4;
+    for (let w = 0; w < WEEKS; w++) for (let d = 0; d < 5; d++) {
+      const iso = new Date(START + (w * 7 + d) * DAY).toISOString().slice(0, 10), v = lit[iso], x = 55 + w * 17.6, y = 141 + d * 31.5, i = w * 5 + d, q = [x + j(i, 1), y + j(i, 2), x + 11.5 + j(i, 3), y + j(i, 4), x + 11.5 + j(i, 5), y + 20 + j(i, 6), x + j(i, 7), y + 20 + j(i, 8)].map(n => n.toFixed(1));
+      s += `<g class="w"${v ? ` data-on="${v.length > 3 ? 3 : v.length > 1 ? 2 : 1}" data-tip="${esc(kdate(iso) + '\n' + v.slice(0, 4).join('\n') + (v.length > 4 ? '\n외 ' + (v.length - 4) + '가지' : ''))}"` : ''}>${v ? `<ellipse class="halo" cx="${x + 6}" cy="${y + 10}" rx="17" ry="21" fill="url(#halo)"/>` : ''}<path d="M${q[0]} ${q[1]}Q${x + 6} ${+q[1] + j(i, 9)} ${q[2]} ${q[3]}L${q[4]} ${q[5]}Q${x + 6} ${+q[5] + j(i, 10)} ${q[6]} ${q[7]}z"/></g>`;
+    }
+    return `<div class="nightart"><svg class="bld" viewBox="0 0 900 400" role="img" aria-label="한 해 동안 불이 켜진 학교 창문"><defs><radialGradient id="halo"><stop offset="0" stop-color="#ffcf7d" stop-opacity=".5"/><stop offset="1" stop-color="#ffcf7d" stop-opacity="0"/></radialGradient></defs>${s}</svg></div>`;
+  }
+  function light(root) {
+    const w = $$('.w[data-on]', root), n = w.length; w.forEach((e, i) => { const go = () => e.classList.add(['', 'on', 'on2', 'on3'][e.dataset.on]); calm ? go() : setTimeout(go, i / n * 3200); });
+  }
+  const tip = $('#tip');
+  function showTip(e) { const t = e.target.closest && e.target.closest('[data-tip]'); if (!t) { tip.hidden = true; return; } tip.hidden = false; tip.innerText = t.dataset.tip; const r = t.getBoundingClientRect(); tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, r.left + r.width / 2 - tip.offsetWidth / 2)) + 'px'; tip.style.top = Math.max(8, r.top - tip.offsetHeight - 8) + 'px'; }
+  ['pointerover', 'click'].forEach(k => document.addEventListener(k, showTip)); addEventListener('scroll', () => tip.hidden = true, { passive: true });
+
+  /* 입장 */
+  function gate(err) {
+    const h = location.hash.match(/^#c=(.+)/); me = R = null; guest = ''; if (h) { code = decodeURIComponent(h[1]); store.set('code', code); history.replaceState(null, '', location.pathname + location.search); }
+    scrollTo(0, 0);
+    if (!API.ready) { app.innerHTML = '<div class="gate"><div class="in"><h1>아직 연결 전입니다</h1><p>config.js에 Supabase 주소와 키를 넣으면 시작할 수 있습니다. 자세한 순서는 README.md에 있습니다.</p></div></div>'; return; }
+    app.innerHTML = `<div class="gate"><a class="admlink" href="#admin">관리자</a><div class="in"><h1>선생님의 2026년은<br>어떤 빛깔이었나요?</h1><p>이름을 적으면 봄부터 겨울까지, 선생님이 지나온 날들을 펼쳐 드립니다.</p>
+      <form>${code ? '' : '<label>입장 코드<input name="code" autocomplete="off" required></label>'}<input name="name" aria-label="이름" placeholder="이름을 적어 주세요" autocomplete="name" required maxlength="20"><button class="btn">펼쳐 보기</button><p class="err" role="alert" ${err ? '' : 'hidden'}>${esc(err || '')}</p></form><div id="pick"></div></div></div>`;
+    $('form').onsubmit = async ev => {
+      ev.preventDefault(); const f = ev.target, b = $('button', f), er = $('.err', f), name = f.name.value.trim(); if (f.code) code = f.code.value.trim(); b.disabled = true; er.hidden = true; $('#pick').innerHTML = '';
+      try {
+        const l = await API.call('mr_enter', { code, name }); store.set('code', code);
+        if (l.length === 1) return await open(l[0].id);
+        $('#pick').innerHTML = l.length ? `<div class="pick"><p>${esc(name)} 선생님이 ${l.length}분 계십니다. 어느 분이신가요?</p>${l.map(p => `<button data-id="${esc(p.id)}"><b>${esc(p.name)}</b>${esc(p.role)}<br>${esc(p.dept || '')}</button>`).join('')}</div>` : `<div class="pick"><p>명단에서 ‘${esc(name)}’을 찾지 못했습니다. 이름을 다시 확인해 주세요. 올해 명단에 없는 분은 학교의 한 해만 보고 작성할 수 있습니다.</p><button data-id=""><b>학교의 한 해 보고 작성하기</b></button></div>`;
+        $$('#pick button').forEach(x => x.onclick = () => { guest = x.dataset.id ? '' : name; open(x.dataset.id || null).catch(e => { er.textContent = e.message; er.hidden = false; }); });
+        $('#pick button').focus();
+      } catch (e) { if (/코드/.test(e.message)) { code = ''; store.set('code', ''); gate(e.message); return; } er.textContent = e.message; er.hidden = false; } finally { b.disabled = false; }
+    };
+  }
+  async function open(id) { R = await API.call('mr_recap', { code, pid: id }); me = R.person; S = Engine.summarize(R.docs); location.hash = 'me'; }
+  const office = () => me && me.grp === '행정실', title = () => !me ? `${esc(guest)} 선생님` : office() ? '행정실' : `${esc(me.name)} 선생님`;
+  const bar = () => `<nav class="topbar"><span><b>${title()}</b>${me && !office() ? ` <span class="dep">${esc(me.dept)}</span>` : ''}</span><button class="link" data-exit>이름 다시 입력</button></nav>`;
+  document.addEventListener('click', e => { if (e.target.closest('[data-exit]')) location.hash = ''; });
+
+  /* AI 도우미. 이름은 보내지 않습니다 */
+  const ai = (mode, x) => API.ai({ mode, code, pid: me ? me.id : null, ...x });
+
+  const mine = e => me && e.d >= (me.since || '') && e.w.some(t => t !== 'all' && me.tags.includes(t));
+  const common = e => e.w.includes('all');
+
+  /* 되돌아보기 */
+  function chart() {
+    const M = Object.entries(S.months), max = Math.max(...M.map(([, v]) => v.P + v.R), 1), H = 190, bw = 24, st = 62; let s = '';
+    M.forEach(([m, v], i) => {
+      const x = i * st + 19, hp = v.P / max * H, hr = v.R / max * H, tot = v.P + v.R, y = H + 24, gap = hp && hr ? 2 : 0;
+      const cap = (yy, h, c) => h > 0 ? `<path d="M${x} ${yy}v${-Math.max(h - 4, 0)}q0 ${-Math.min(4, h)} 4 ${-Math.min(4, h)}h${bw - 8}q4 0 4 ${Math.min(4, h)}v${Math.max(h - 4, 0)}z" fill="${c}"/>` : '';
+      s += (hp ? (hr ? `<rect x="${x}" y="${y - hp}" width="${bw}" height="${hp}" fill="url(#pb)"/>` : cap(y, hp, 'url(#pb)')) : '') + cap(y - hp - gap, Math.max(hr - gap, hr ? 1.5 : 0), 'url(#pa)');
+      s += `<text x="${x + bw / 2}" y="${y + 20}" text-anchor="middle">${m}월</text>` + (S.busy && S.busy.m == m ? `<text class="v" x="${x + bw / 2}" y="${y - hp - hr - 8}" text-anchor="middle">${tot}건</text>` : '') + `<rect x="${i * st}" y="0" width="${st}" height="${y + 26}" fill="transparent" data-tip="${m}월\n기안 ${v.P}건\n받은 공문 ${v.R}건"/>`;
+    });
+    return `<div class="chart"><div class="legend"><span><i style="background:#4674ad"></i>기안한 문서</span><span><i style="background:#cf8a35"></i>받은 공문</span></div><svg viewBox="0 0 ${M.length * st} 244" role="img" aria-label="월별 문서 수"><defs><pattern id="pb" patternUnits="userSpaceOnUse" width="150" height="250"><image href="assets/art/fill-blue.webp" width="150" height="250"/></pattern><pattern id="pa" patternUnits="userSpaceOnUse" width="150" height="250"><image href="assets/art/fill-amber.webp" width="150" height="250"/></pattern></defs>${s}<path d="M0 ${H + 24.5}H${M.length * st}" stroke="#9fb0c4"/></svg>
+      <details class="data"><summary>표로 보기</summary><table><tr><th>월</th><th>기안</th><th>받은 공문</th></tr>${M.map(([m, v]) => `<tr><td>${m}월</td><td>${v.P}</td><td>${v.R}</td></tr>`).join('')}</table></details></div>`;
+  }
+  function litDays() {
+    const L = {}, add = (d, t) => { const a = L[d] = L[d] || []; if (!a.includes(t)) a.push(t); };
+    R.events.forEach(e => (common(e) && e.d >= (me && me.joined ? me.since : '') || mine(e)) && add(e.d, e.t));
+    if (me) { const s = me.stats; s.lessons.forEach(l => add(l.d, '공개수업' + (l.s ? ' ' + l.s : ''))); (s.swim || []).forEach(d => add(d, '우리 반 생활수영')); (s.ib || []).forEach(d => add(d, 'IB 동학년 협의회')); (s.lead || []).forEach(d => add(d, 'IB 업무교사 협의회')); Object.entries(S.days).forEach(([d, n]) => add(d, '문서 ' + n + '건')); }
+    return L;
+  }
+  function story() {
+    const n = title(), off = office(), home = me && me.tags.includes('home'), L = litDays(), days = Object.keys(L).length, T = S.themes.slice(0, 12), mx = T[0] ? T[0][1] : 1, st = me ? me.stats : {}; let h = bar();
+    const scene = (c, when, head, body) => h += `<section class="scene ${c}"><div class="in">${when ? `<p class="when">${when}</p>` : ''}<h2>${head}</h2>${body}</div></section>`, art = k => h += `<div class="band ${k}" aria-hidden="true"></div>`;
+    const late = me && me.joined, mates = R.mates || [], dep = !me || off ? '' : `<p class="lead">${me.dept === '관리' ? '' : `올해 <b>${esc(me.dept)}</b>에서 ${mates.length ? mates.map(m => esc(m.name)).join(', ') + ' 선생님과 ' : ''}함께했습니다.`}</p>`;
+    scene('s1', late || off ? '' : '3월 3일, 아침 8시 40분', late ? `${n},<br>${+me.since.slice(5, 7)}월에 우리 학교에<br>새 빛깔이 번졌습니다.` : off ? '행정실이 있어<br>학교의 하루가<br>멈추지 않았습니다.' : `${n},<br>우리의 봄은<br>그렇게 시작되었지요.`,
+      me ? `<p class="lead">${off ? '교실에 불이 켜지고, 급식이 나오고, 아이들이 버스에 오르기까지. 그 뒤에는 늘 행정실의 손길이 있었습니다.' : `${esc(me.role)}. ${esc(me.note || (home ? '아이들이 책을 펴는 8시 40분, 교실에는 선생님이 있었습니다.' : '아이들이 책을 펴는 8시 40분, 학교의 하루는 선생님이 있어 시작되었습니다.'))}`}</p>${dep}${me.duties.length ? `<ul class="duties">${me.duties.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}` : '<p class="lead">올해 우리 학교가 지나온 날들을 함께 보시겠어요?</p>');
+    if (S.total || R.intake) {
+      const f = off ? null : S.first, o = st.office;
+      scene('s2', '', off ? '보이지 않는 곳의 일들' : S.total >= 30 ? '책상 위에 쌓인 시간' : '조용히 챙긴 일들', (f ? `<p class="lead">${kdate(f.d)}, ‘${esc(f.t)}’. 선생님의 이름으로 남은 올해의 첫 기록 가운데 하나입니다.</p>` : '') +
+        (o ? `<div class="two"><div><b>${fmt(o.pay)}</b><span>교육활동을 위한 지출 서류</span></div><div><b>${fmt(o.in)}</b><span>수입과 반환 서류</span></div><div><b>${fmt(S.got)}</b><span>담당자로 받은 공문</span></div></div><p class="after">지출과 수입 서류는 12월 8일까지 센 것입니다.</p>` : S.total < 8 && R.intake <= 20 ? '' : `<div class="two">${R.intake > 20 ? `<div><b>${fmt(R.intake)}</b><span>학교로 온 공문을 접수</span></div>` : ''}<div><b>${fmt(S.made)}</b><span>직접 기안한 문서</span></div><div><b>${fmt(S.got)}</b><span>담당자로 받은 공문</span></div></div>`) +
+        (S.total >= 8 ? `<p class="lead">가장 바빴던 달은 ${S.busy.m}월이었습니다. 한 달 동안 ${fmt(S.busy.n)}건이 ${off ? '행정실을' : '선생님을'} 거쳐 갔습니다.</p>` + chart() : '<p class="lead">문서로 남지 않은 일이 훨씬 많았던 한 해였습니다.</p>') + (st.inherit ? `<p class="lead">앞서 맡은 선생님이 챙긴 문서 ${st.inherit}건에 이어, 선생님이 이 일을 이어 주셨습니다.</p>` : ''));
+    }
+    art('summer');
+    if (T.length >= 2) scene('s3', '', off ? '행정실이 뒷받침한 일들' : '한 해를 물들인 말들', `<p class="lead">문서 제목에서 가장 자주 만난 주제는 ‘${esc(T[0][0])}’, 그다음은 ‘${esc(T[1][0])}’입니다.</p><ul class="words">${T.map(([w, c], i) => `<li class="${i < 3 ? 'dab d' + i : ''}" style="font-size:${Math.round(19 + 33 * Math.sqrt(c / mx))}px;font-weight:${c > mx * .4 ? 700 : 400}">${esc(w)}</li>`).join('')}</ul><p class="after">글자가 클수록 자주 다룬 주제입니다. 직접 기안한 문서를 두 배로 셌습니다.</p>`);
+    const facts = [];
+    if (me) {
+      st.lessons.forEach(l => facts.push([md1(l.d), `${l.c ? esc(l.c) + (/\d-\d/.test(l.c) ? '반에서 ' : '에서 ') : ''}${l.s ? esc(l.s) + ' ' : ''}수업을 동료에게 열어 보였습니다.`]));
+      if ((st.ib || []).length) facts.push([st.ib.length + '번', '동학년 선생님들과 IB 협의회로 모이는 날이 있었습니다.']);
+      if (st.lead) facts.push([st.lead.length + '번', 'IB 업무교사 협의회 자리가 있었습니다.']);
+      if ((st.swim || []).length) facts.push([st.swim.length + '일', '우리 반 아이들이 물에 뛰어든 생활수영 날입니다.']);
+    }
+    if (facts.length) scene('s4', '', home ? '교실에서, 아이들과' : '수업으로 만난 날', `<ul class="facts">${facts.map(f => `<li><b>${f[0]}</b><span>${f[1]}</span></li>`).join('')}</ul><p class="after">매일 아침 교육활동 안내에 적힌 일정으로 세었습니다.</p>`);
+    if (me && !off) {
+      let o = ''; for (let m = 3; m <= 12; m++) { const ev = R.events.filter(e => +e.d.slice(5, 7) === m && mine(e) && !e.w.every(t => t === 'home' || t === 'all')).slice(0, 5).map(e => [e.d, e.t, 1]), d = S.hl[m]; if (d) ev.push([d.d, d.t, 0]); if (ev.length) o += `<li><b>${m}월</b><ul>${ev.sort((a, b) => a[0] < b[0] ? -1 : 1).map(x => `<li class="${x[2] ? 'mine' : ''}"><time>${md1(x[0])}</time><span>${esc(x[1])}</span></li>`).join('')}</ul></li>`; }
+      if (o) scene('s5', '', '달마다 남은 장면', `<p class="lead">굵은 글씨는 아이들, 동료들과 함께한 일정이고 나머지는 선생님이 쓴 문서입니다.</p><ol class="months">${o}</ol>`);
+    }
+    art('autumn');
+    const tot = Object.values(R.months || {}).reduce((a, b) => a + b, 0), sc = R.school || {}; let om = '';
+    for (let m = 3; m <= 12; m++) { const ev = R.events.filter(e => +e.d.slice(5, 7) === m && common(e)); if (ev.length) om += `<li><b>${m}월</b><ul>${ev.map(e => `<li><time>${md1(e.d)}</time><span>${esc(e.t)}</span></li>`).join('')}</ul></li>`; }
+    scene('s6', '', '우리가 함께 그린 한 해', `<p class="lead">혼자였다면 하지 못했을 일들입니다.</p><ul class="facts"><li><b>${fmt(sc.lessons || 0)}번</b><span>서로에게 교실 문을 열었습니다.</span></li><li><b>${fmt(sc.swim || 0)}번</b><span>반 아이들을 데리고 수영장에 가는 날이 있었습니다.</span></li><li><b>${fmt(sc.ib || 0)}번</b><span>여섯 학년이 IB 협의회로 모이는 날을 잡았습니다.</span></li><li><b>${fmt(tot)}건</b><span>학교 이름으로 문서가 오갔습니다.</span></li></ul><ol class="months">${om}</ol>`);
+    const ASK = off ? ['올해 행정실이 가장 바빴던 때는 언제였나요?', '어떤 교육활동을 가장 많이 뒷받침했나요?', '올해를 한 문장으로 정리해 주세요'] : ['올해 나는 어떤 일에 마음을 많이 썼나요?', '1학기와 2학기는 어떻게 달랐나요?', '올해의 나에게 한마디 해 주세요'];
+    scene('s8', '', '나의 올해에게 물어보기', `<p class="lead">${off ? '행정실' : '선생님'}의 기록을 읽은 AI가 대답합니다. 눌러서 묻거나 직접 적어 보세요.</p><div class="chips">${ASK.map(q => `<button type="button" class="chip" data-q>${q}</button>`).join('')}</div><div class="chat" aria-live="polite"></div><form class="askf"><input class="txt" maxlength="300" aria-label="질문" placeholder="예: 5월에는 무슨 일이 있었나요?"><button class="btn small">물어보기</button></form><p class="after">이름은 보내지 않습니다. 역할과 업무, 일정, 문서 제목과 적은 글만 Google Gemini로 보냅니다. AI의 답은 틀릴 수 있습니다.</p>`);
+    h += `<div class="dusk" aria-hidden="true"></div><section class="scene s7"><div class="in"><h2>${days}일, ${off ? '행정실이' : me ? '선생님이' : '학교가'} 켠 불빛입니다.</h2><p class="lead">${off ? '서류와 행사가 있던 날마다 창문에 불을 켰습니다. 그 불빛 덕분에 아이들의 하루가 환했습니다.' : me ? '문서와 수업, 행사와 협의회가 있던 날마다 창문에 불을 켰습니다. 기록되지 않은 날의 불빛은 아이들이 기억할 거예요.' : '학교에 큰 행사가 있던 날마다 창문에 불을 켰습니다.'}</p><p class="lg">세로줄 하나가 한 주, 맨 위층이 월요일입니다. 창문을 누르면 그날의 일이 보입니다.</p><div class="go"><button class="btn lamp" data-go>내년을 위한 생각 남기기</button><button class="link" data-top>처음부터 다시 보기</button></div></div>${windows(L)}</section><button class="btn small skip" data-go>바로 작성하기</button>`;
+    app.innerHTML = h; scrollTo(0, 0);
+    $$('[data-go]').forEach(b => b.onclick = () => location.hash = 'write'); $('[data-top]').onclick = () => scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
+    new IntersectionObserver((e, o) => { if (e[0].isIntersecting) { light($('.s7')); o.disconnect(); } }, { threshold: .3 }).observe($('.s7 .bld'));
+    new IntersectionObserver(e => { const b = $('.skip'); if (b) b.hidden = e[0].isIntersecting; }).observe($('.s7 .go'));
+    const msgs = [], box = $('.chat'), inp = $('.askf input'); let busy = false;
+    const ask = async q => {
+      q = q.trim(); if (!q || busy) return; busy = true; inp.value = ''; msgs.push({ role: 'user', text: q });
+      box.insertAdjacentHTML('beforeend', `<p class="q">${esc(q)}</p><p class="a">기록을 읽고 있습니다.</p>`); const a = box.lastElementChild;
+      try { const t = await ai('chat', { messages: msgs }); a.textContent = t; msgs.push({ role: 'model', text: t }); } catch (e) { msgs.pop(); a.textContent = e.message; } busy = false;
+    };
+    $$('[data-q]').forEach(b => b.onclick = () => ask(b.textContent)); $('.askf').onsubmit = e => { e.preventDefault(); ask(inp.value); };
+  }
+
+  /* 작성 */
+  function questions() {
+    const q = { keep: '올해 아이들이나 동료가 가장 좋아했던 순간은 언제였나요?', change: '올해 ‘이건 꼭 이렇게 해야 하나?’ 싶었던 일이 있었나요?' }; if (!me) return q; if (office()) return { keep: '올해 교무실과 손발이 잘 맞았던 일은 무엇이었나요?', change: `${S.busy.m}월에 서류가 ${fmt(S.busy.n)}건으로 가장 많았습니다. 미리 알려 주거나 시기를 나누면 좋을 일이 있을까요?` }; const s = me.stats;
+    if (s.lessons.length > 1) q.keep = `공개수업을 ${s.lessons.length}번 하셨습니다. 준비한 만큼 남는 것이 있었던 쪽은 언제였나요?`;
+    else if ((s.ib || []).length) q.keep = `IB 동학년 협의회가 ${s.ib.length}번 있었습니다. 어떤 협의가 수업에 실제로 도움이 되었나요?`;
+    else if (S.themes[0]) q.keep = `‘${S.themes[0][0]}’ 일을 가장 자주 하셨습니다. 내년 담당자에게도 꼭 물려주고 싶은 방식이 있나요?`;
+    if (S.busy && S.busy.n >= 12) q.change = `${S.busy.m}월에 문서가 ${S.busy.n}건으로 가장 많았습니다. 그때 겹친 일 가운데 옮기거나 줄일 수 있는 것이 있을까요?`;
+    else if (S.got > 40) q.change = `공문을 ${S.got}건 받으셨습니다. 합치거나 덜어 낼 수 있는 일이 있을까요?`;
+    else if ((s.swim || []).length) q.change = `생활수영, 체험학습, 협의회 가운데 내년에 시기나 방식을 바꾸면 좋을 것은 무엇인가요?`;
+    return q;
+  }
+  async function write() {
+    const key = me ? me.id : 'guest', uniq = a => [...new Set(a)];
+    let token = store.get('token.' + key); if (!token) { token = [...crypto.getRandomValues(new Uint8Array(20))].map(x => x.toString(16).padStart(2, '0')).join(''); store.set('token.' + key, token); }
+    let B = { word: '', promises: {}, keep: { items: [], text: '' }, change: { items: [], how: [], text: '' }, idea: '', ask: '' }, anon = false, sent = false;
+    try { const r = await API.call('mr_mine', { code, token }); if (r) { B = { ...B, ...r.body }; anon = r.anon; sent = true; } } catch (e) { }
+    try { const d = JSON.parse(store.get('draft.' + key)); if (d) { B = { ...B, ...d }; } } catch (e) { }
+    const ev = R.events.filter(e => mine(e) && !e.w.includes('home')).map(e => e.t.replace(/\(.*\)|, .*$/g, '').replace(/^\d학년 /, '').replace(/^\d학기 /, '')).filter(x => !/^(체육대회|서·논술형 평가)$/.test(x)), base = ['IB 동학년 협의회', '공개수업', '교육과정 공개의 날', '학년별 체육대회', '매안버스킹', '서·논술형 평가', '생활지도', '공문과 기안'];
+    const items = office() ? me.chips : uniq([...(me ? me.duties.filter(x => !/부장$|학년 IB$|^학년/.test(x)).slice(0, 4) : []), ...uniq(ev).slice(0, 7), ...base]).slice(0, 17), Q = questions();
+    const chips = (a, on, k) => `<div class="chips" data-k="${k}">${uniq([...a, ...on]).map(x => `<button type="button" class="chip" aria-pressed="${on.includes(x)}">${esc(x)}</button>`).join('')}</div>`, starts = (k, a) => `<div class="starts">${a.map(x => `<button type="button" class="link" data-start="${k}" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>`, ta = (k, v, p, l) => `<textarea data-t="${k}" maxlength="1500" aria-label="${l}" placeholder="${p}">${esc(v)}</textarea>`;
+    const aid = k => `<div class="aid" data-aid="${k}"><button type="button" class="btn small line" data-m="questions">AI에게 질문 받기</button><button type="button" class="btn small line" data-m="draft">AI 문장 제안</button><div class="out" aria-live="polite"></div></div>`;
+    const HOW = ['시기 옮기기', '횟수 줄이기', '합치기', '없애기', '방식 바꾸기', '지원 늘리기'];
+    app.innerHTML = bar() + `<div class="write in"><button class="link" id="back">되돌아보기로 돌아가기</button><h1>내년을 위한 생각 남기기</h1><p class="sub">누르기만 해도 됩니다. 글은 쓰고 싶은 곳에만 쓰세요. 3분이면 충분하고, 빈칸이 있어도 제출됩니다. AI 도우미에는 이름을 보내지 않고, 맡은 업무와 기록, 고르거나 쓴 내용만 Google Gemini로 보냅니다.</p>
+      ${me && me.promises.length ? `<section><h2>${office() ? '7월의 부탁, 어떻게 되었나요?' : '7월에 했던 약속, 어떻게 되었나요?'}</h2><p class="sub">${office() ? '7월 협의회에서 선생님들이 행정실에 부탁한 일입니다.' : '1학기 성찰 때 우리 학년과 부서가 적은 2학기 계획입니다.'}</p>${me.promises.map(p => `<div class="prom"><p>${esc(p)}</p><div class="chips" data-p="${esc(p)}">${['해냈어요', '하는 중', '내년으로'].map(x => `<button type="button" class="chip" aria-pressed="${B.promises[p] === x}">${x}</button>`).join('')}</div></div>`).join('')}</section>` : ''}
+      <section><h2>내년에도 이어 가고 싶은 것</h2>${chips(items, B.keep.items, 'keep')}<div class="hint">${esc(Q.keep)}${starts('keep.text', ['좋았던 점은 ', '아이들이 달라진 점은 ', '내년에도 꼭 '])}</div>${ta('keep.text', B.keep.text, '한 줄이면 충분합니다', '이어 가고 싶은 것')}${aid('keep')}</section>
+      <section><h2>바꾸거나 덜어 내고 싶은 것</h2>${chips(items, B.change.items, 'change')}<div class="how" ${B.change.items.length ? '' : 'hidden'}><p>어떻게 바꾸면 좋을까요?</p>${chips(HOW, B.change.how, 'how')}</div><div class="hint">${esc(Q.change)}${starts('change.text', ['힘들었던 까닭은 ', '이렇게 바꾸면 좋겠습니다. ', '이것은 없어도 '])}</div>${ta('change.text', B.change.text, '한 줄이면 충분합니다', '바꾸고 싶은 것')}${aid('change')}</section>
+      <section><h2>내년을 위해 함께 이야기하고 싶은 것</h2><p class="sub">적어 주신 내용으로 12월 23일 협의회의 이야깃거리를 만듭니다.</p>${ta('idea', B.idea, '예: 전담 시간표를 학년별로 묶어서 짜는 방법', '함께 이야기하고 싶은 것')}${aid('idea')}</section>
+      <section><h2>건의하거나 협의할 일</h2><p class="sub">시설, 예산, 부서 협조처럼 바로 전하고 싶은 내용을 적어 주세요.</p>${ta('ask', B.ask, '', '건의·협의 사항')}</section>
+      <section><h2>올해를 한 단어로 남긴다면?</h2><input class="txt" data-t="word" maxlength="20" aria-label="올해의 한 단어" value="${esc(B.word)}"></section>
+      <section><label class="anon"><input type="checkbox" id="anon" ${anon ? 'checked' : ''}><span><b>이름을 숨기고 제출하기</b><br><span class="sub">관리자 화면에 이름과 소속이 보이지 않고, 7월 약속 응답은 빼고 저장합니다. 맡은 업무를 적으면 누구인지 짐작될 수 있습니다.</span></span></label></section></div>
+      <div class="sendbar"><div class="in"><p id="stat" role="status">${sent ? '이미 제출했습니다. 고쳐서 다시 제출할 수 있습니다.' : '쓰던 내용은 이 기기에 저장됩니다.'}</p><button class="btn" id="send" ${R.open ? '' : 'disabled'}>${sent ? '다시 제출하기' : '제출하기'}</button></div></div>`;
+    scrollTo(0, 0); const stat = $('#stat'), past = R.deadline && new Date(Date.now() + 324e5).toISOString().slice(0, 10) > R.deadline; if (!R.open) stat.textContent = '제출 기간이 끝났습니다.'; else if (past) stat.textContent = '마감일이 지났습니다. 지금 제출하면 23일 협의회에 반영되지 못할 수 있습니다.'; else if (R.deadline) stat.textContent += ` ${kdate(R.deadline)}까지 제출해 주세요.`;
+    const save = () => store.set('draft.' + key, JSON.stringify(B)), set = (k, v) => { const i = k.indexOf('.'); if (i < 0) B[k] = v; else B[k.slice(0, i)][k.slice(i + 1)] = v; save(); };
+    $('#back').onclick = () => location.hash = 'me';
+    $$('[data-aid] [data-m]').forEach(b => b.onclick = async () => {
+      const w = b.parentElement, k = w.dataset.aid, out = $('.out', w), t = $(`[data-t="${k === 'idea' ? 'idea' : k + '.text'}"]`), bs = $$('[data-m]', w), part = k === 'idea' ? { items: [...B.keep.items, ...B.change.items] } : B[k];
+      bs.forEach(x => x.disabled = true); out.innerHTML = '<p class="sub">생각하고 있습니다.</p>';
+      try {
+        const l = await ai(b.dataset.m, { area: k, picks: part.items, how: k === 'change' ? B.change.how : [], text: t.value }), q = b.dataset.m === 'questions';
+        out.innerHTML = q ? `<ul class="qs">${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="sub">누르면 글에 들어갑니다. 내 말로 고쳐 쓰세요.</p>${l.map(x => `<button type="button" class="sug">${esc(x)}</button>`).join('')}`;
+        $$('.sug', out).forEach(x => x.onclick = () => { t.value = (t.value ? t.value.trimEnd() + '\n' : '') + x.textContent; set(t.dataset.t, t.value); x.remove(); t.focus(); });
+      } catch (e) { out.innerHTML = `<p class="err">${esc(e.message)}</p>`; } bs.forEach(x => x.disabled = false);
+    });
+    $$('[data-t]').forEach(e => e.oninput = () => set(e.dataset.t, e.value));
+    $$('[data-start]').forEach(b => b.onclick = () => { const t = $(`[data-t="${b.dataset.start}"]`); t.value = (t.value ? t.value.trimEnd() + '\n' : '') + b.dataset.v; set(b.dataset.start, t.value); t.focus(); });
+    $$('.chip').forEach(c => c.onclick = () => {
+      const g = c.parentElement, v = c.textContent, on = c.getAttribute('aria-pressed') !== 'true';
+      if (g.dataset.p) { $$('.chip', g).forEach(x => x.setAttribute('aria-pressed', false)); if (on) B.promises[g.dataset.p] = v; else delete B.promises[g.dataset.p]; }
+      else { const a = g.dataset.k === 'how' ? B.change.how : B[g.dataset.k].items; on ? a.push(v) : a.splice(a.indexOf(v), 1); if (g.dataset.k === 'change') $('.how').hidden = !a.length; }
+      c.setAttribute('aria-pressed', on); save();
+    });
+    $('#send').onclick = async e => {
+      const b = e.target, body = JSON.parse(JSON.stringify(B)), an = $('#anon').checked; if (!body.change.items.length) body.change.how = []; if (an) body.promises = {};
+      if (!(body.word.trim() || Object.keys(body.promises).length || body.keep.items.length || body.keep.text.trim() || body.change.items.length || body.change.text.trim() || body.idea.trim() || body.ask.trim())) { stat.textContent = '하나만이라도 고르거나 적어 주세요.'; return; }
+      b.disabled = true; stat.textContent = '제출하는 중입니다.';
+      try { await API.call('mr_submit', { code, pid: me ? me.id : null, guest: guest || null, token, anon: an, body }); store.set('draft.' + key, ''); thanks(body.word.trim()); } catch (x) { stat.textContent = x.message; b.disabled = false; }
+    };
+  }
+  function thanks(w) {
+    app.innerHTML = bar() + `<div class="thanks"><div class="in"><h1>${w ? `‘${esc(w)}’,<br>그런 한 해였군요.` : '잘 받았습니다.'}</h1><p>제출했습니다. 남겨 주신 생각은 2027학년도 교육계획을 준비하는 데 쓰겠습니다. 올 한 해 정말 애쓰셨습니다.</p><p>12월 23일(수) 14시, 도서관에서 만나요.</p><button class="btn" id="ed">내 답 고치기</button> <button class="link" data-exit>처음으로</button></div></div>`; scrollTo(0, 0);
+    $('#ed').onclick = write;
+  }
+const route = () => { tip.hidden = true; const h = location.hash; h === '#admin' ? Admin.start(app) : R && h === '#me' ? story() : R && h === '#write' ? write() : gate(); };
+  addEventListener('hashchange', route); addEventListener('DOMContentLoaded', route);
+})();
