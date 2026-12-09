@@ -42,7 +42,7 @@
   }
   async function open(id) { R = await API.call('mr_recap', { code, pid: id }); me = R.person; S = Engine.summarize(R.docs); location.hash = 'me'; }
   const office = () => me && me.grp === '행정실', title = () => !me ? `${esc(guest)} 선생님` : office() ? '행정실' : `${esc(me.name)} 선생님`;
-  const bar = () => `<nav class="topbar"><span><b>${title()}</b>${me && !office() ? ` <span class="dep">${esc(me.dept)}</span>` : ''}</span><button class="link" data-exit>이름 다시 입력</button></nav>`;
+  const bar = (st = 1) => `<nav class="topbar"><span class="who"><b>${title()}</b>${me && !office() ? ` <span class="dep">${esc(me.dept)}</span>` : ''}</span><span class="steps">${[['me', '1 한 해 보기'], ['write', '2 생각 남기기']].map(([h, t], i) => i + 1 === st ? `<b aria-current="step">${t}</b>` : `<a href="#${h}">${st === 3 ? '✓ ' + t.slice(2) : t}</a>`).join('')}</span><button class="link" data-exit>이름 다시 입력</button></nav>`;
   document.addEventListener('click', e => { if (e.target.closest('[data-exit]')) location.hash = ''; });
 
   /* AI 도우미. 이름은 보내지 않습니다 */
@@ -70,7 +70,7 @@
     return L;
   }
   function story() {
-    const n = title(), off = office(), home = me && me.tags.includes('home'), L = litDays(), days = Object.keys(L).length, T = S.themes.slice(0, 12), mx = T[0] ? T[0][1] : 1, st = me ? me.stats : {}; let h = bar();
+    const n = title(), off = office(), home = me && me.tags.includes('home'), L = litDays(), days = Object.keys(L).length, T = S.themes.slice(0, 12), mx = T[0] ? T[0][1] : 1, st = me ? me.stats : {}; let h = bar(1);
     const scene = (c, when, head, body) => h += `<section class="scene ${c}"><div class="in">${when ? `<p class="when">${when}</p>` : ''}<h2>${head}</h2>${body}</div></section>`, art = k => h += `<div class="band ${k}" aria-hidden="true"></div>`;
     const late = me && me.joined, mates = R.mates || [], dep = !me || off ? '' : `<p class="lead">${me.dept === '관리' ? '' : `올해 <b>${esc(me.dept)}</b>에서 ${mates.length ? mates.map(m => esc(m.name)).join(', ') + ' 선생님과 ' : ''}함께했습니다.`}</p>`;
     scene('s1', late || off ? '' : '3월 3일, 아침 8시 40분', late ? `${n},<br>${+me.since.slice(5, 7)}월에 우리 학교에<br>새 빛깔이 번졌습니다.` : off ? '행정실이 있어<br>학교의 하루가<br>멈추지 않았습니다.' : `${n},<br>우리의 봄은<br>그렇게 시작되었지요.`,
@@ -100,15 +100,18 @@
     for (let m = 3; m <= 12; m++) { const ev = R.events.filter(e => +e.d.slice(5, 7) === m && common(e)); if (ev.length) om += `<li><b>${m}월</b><ul>${ev.map(e => `<li><time>${md1(e.d)}</time><span>${esc(e.t)}</span></li>`).join('')}</ul></li>`; }
     scene('s6', '', '우리가 함께 그린 한 해', `<p class="lead">혼자였다면 하지 못했을 일들입니다.</p><ul class="facts"><li><b>${fmt(sc.lessons || 0)}번</b><span>서로에게 교실 문을 열었습니다.</span></li><li><b>${fmt(sc.swim || 0)}번</b><span>반 아이들을 데리고 수영장에 가는 날이 있었습니다.</span></li><li><b>${fmt(sc.ib || 0)}번</b><span>여섯 학년이 IB 협의회로 모이는 날을 잡았습니다.</span></li><li><b>${fmt(tot)}건</b><span>학교 이름으로 문서가 오갔습니다.</span></li></ul><ol class="months">${om}</ol>`);
     const ASK = off ? ['올해 행정실이 가장 바빴던 때는 언제였나요?', '어떤 교육활동을 가장 많이 뒷받침했나요?', '올해를 한 문장으로 정리해 주세요'] : ['올해 나는 어떤 일에 마음을 많이 썼나요?', '1학기와 2학기는 어떻게 달랐나요?', '올해의 나에게 한마디 해 주세요'];
-    scene('s8', '', '나의 올해에게 물어보기', `<p class="lead">${off ? '행정실' : '선생님'}의 기록을 읽은 AI가 대답합니다. 눌러서 묻거나 직접 적어 보세요.</p><div class="chips">${ASK.map(q => `<button type="button" class="chip" data-q>${q}</button>`).join('')}</div><div class="chat" aria-live="polite"></div><form class="askf"><input class="txt" maxlength="300" aria-label="질문" placeholder="예: 5월에는 무슨 일이 있었나요?"><button class="btn small">물어보기</button></form><p class="after">이름은 보내지 않습니다. 역할과 업무, 일정, 문서 제목과 적은 글만 Google Gemini로 보냅니다. AI의 답은 틀릴 수 있습니다.</p>`);
-    h += `<div class="dusk" aria-hidden="true"></div><section class="scene s7"><div class="in"><h2>${days}일, ${off ? '행정실이' : me ? '선생님이' : '학교가'} 켠 불빛입니다.</h2><p class="lead">${off ? '서류와 행사가 있던 날마다 창문에 불을 켰습니다. 그 불빛 덕분에 아이들의 하루가 환했습니다.' : me ? '문서와 수업, 행사와 협의회가 있던 날마다 창문에 불을 켰습니다. 기록되지 않은 날의 불빛은 아이들이 기억할 거예요.' : '학교에 큰 행사가 있던 날마다 창문에 불을 켰습니다.'}</p><p class="lg">세로줄 하나가 한 주, 맨 위층이 월요일입니다. 창문을 누르면 그날의 일이 보입니다.</p><div class="go"><button class="btn lamp" data-go>내년을 위한 생각 남기기</button><button class="link" data-top>처음부터 다시 보기</button></div></div>${windows(L)}</section><button class="btn small line skip" data-go hidden>작성하러 가기</button><div class="cue"><button class="btn" data-down>${off ? '행정실의 한 해 보기' : me ? '나의 한 해 보기' : '학교의 한 해 보기'}<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 4v15M5.5 12.5L12 19l6.5-6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="link" data-go>건너뛰고 바로 작성하기</button></div>`;
+    scene('s8', '', '나의 올해에게 물어보기', `<p class="lead">${off ? '행정실' : '선생님'}의 기록을 읽은 AI가 대답합니다. 눌러서 묻거나 직접 적어 보세요.</p><div class="chips">${ASK.map(q => `<button type="button" class="chip" data-q>${q}</button>`).join('')}</div><div class="chat" aria-live="polite"></div><form class="askf"><input class="txt" maxlength="300" aria-label="질문" placeholder="예: 5월에는 무슨 일이 있었나요?"><button class="btn small">물어보기</button></form><p class="after">질문을 입력하여도 AI에게 선생님의 개인 정보를 보내지 않습니다. 역할과 업무, 일정, 문서 제목만 가지고 답변하므로 AI의 답은 틀릴 수 있습니다.</p>`);
+    h += `<div class="dusk" aria-hidden="true"></div><section class="scene s7"><div class="in"><h2>${days}일, ${off ? '행정실이' : me ? '선생님이' : '학교가'} 켠 불빛입니다.</h2><p class="lead">${off ? '서류와 행사가 있던 날마다 창문에 불을 켰습니다. 그 불빛 덕분에 아이들의 하루가 환했습니다.' : me ? '문서와 수업, 행사와 협의회가 있던 날마다 창문에 불을 켰습니다. 기록되지 않은 날의 불빛은 아이들이 기억할 거예요.' : '학교에 큰 행사가 있던 날마다 창문에 불을 켰습니다.'}</p><p class="lg">세로줄 하나가 한 주, 맨 위층이 월요일입니다. 창문을 누르면 그날의 일이 보입니다.</p><div class="go"><button class="btn lamp" data-go>내년을 위한 생각 남기기</button><button class="link" data-top>처음부터 다시 보기</button></div></div>${windows(L)}<div class="last in"><h2>여기까지가 ${off ? '행정실' : me ? '선생님' : '우리 학교'}의 2026년입니다.</h2><p class="lead">이제 2027년을 위한 생각을 남겨 주세요. 눌러서 고르면 3분이면 됩니다.</p><button class="btn lamp big" data-go>내년을 위한 생각 남기기</button></div></section><div class="cue"><button class="btn" data-down><span>${off ? '행정실의 한 해 보기' : me ? '나의 한 해 보기' : '학교의 한 해 보기'}</span><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 4v15M5.5 12.5L12 19l6.5-6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="link" data-go>건너뛰고 바로 작성하기</button></div>`;
     app.innerHTML = h; scrollTo(0, 0);
     $$('[data-go]').forEach(b => b.onclick = () => location.hash = 'write'); $('[data-top]').onclick = () => scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
     new IntersectionObserver((e, o) => { if (e[0].isIntersecting) { light($('.s7')); o.disconnect(); } }, { threshold: .3 }).observe($('.s7 .bld'));
-    // 첫 화면에서는 아래로 안내하고, 내려가기 시작하면 작은 작성 버튼만 남깁니다
-    const cue = $('.cue'), skip = $('.skip'); let atGo = false; const nav = () => { const top = scrollY < 120; cue.classList.toggle('off', !top); skip.hidden = top || atGo; };
-    onscroll = () => cue.isConnected ? nav() : (onscroll = null); new IntersectionObserver(e => { atGo = e[0].isIntersecting; nav(); }).observe($('.s7 .go'));
-    $('[data-down]').onclick = () => scrollTo({ top: $('.s1 .in').getBoundingClientRect().bottom > cue.offsetTop + 40 ? innerHeight * .55 : $('.s1').nextElementSibling.offsetTop - 46, behavior: calm ? 'auto' : 'smooth' });
+    // 아래쪽 안내 버튼: 스크롤하는 동안 숨고 멈추면 다시 나옵니다. 학교 불빛이 보이면 '생각 남기기'로 바뀝니다
+    const cue = $('.cue'), cb = $('[data-down]'), cl = $('span', cb), skipL = $('.link', cue), TOP = () => $('.topbar').offsetHeight; let end = false, t = 0;
+    const mode = () => { const top = scrollY < 120; cl.textContent = end ? '내년을 위한 생각 남기기' : top ? (off ? '행정실의 한 해 보기' : me ? '나의 한 해 보기' : '학교의 한 해 보기') : '계속 보기'; cb.classList.toggle('lamp', end); cue.classList.toggle('end', end); skipL.hidden = !top || end; };
+    onscroll = () => { if (!cue.isConnected) return onscroll = null; if (!end) cue.classList.add('off'); clearTimeout(t); t = setTimeout(() => { mode(); cue.classList.remove('off'); }, 650); };
+    new IntersectionObserver(e => { end = e[0].isIntersecting; mode(); cue.classList.remove('off'); }, { threshold: .35 }).observe($('.s7 .bld')); mode();
+    new IntersectionObserver(e => cue.classList.toggle('gone', e[0].isIntersecting)).observe($('.last .btn'));
+    cb.onclick = () => { if (end) return location.hash = 'write'; const y = scrollY + TOP() + 8, nx = $$('.scene,.dusk').map(e => e.getBoundingClientRect().top + scrollY).find(v => v > y + 30); scrollTo({ top: Math.min(nx ? nx - TOP() : 1e9, scrollY + innerHeight * .8), behavior: calm ? 'auto' : 'smooth' }); };
     const msgs = [], box = $('.chat'), inp = $('.askf input'); let busy = false;
     const ask = async q => {
       q = q.trim(); if (!q || busy) return; busy = true; inp.value = ''; msgs.push({ role: 'user', text: q });
@@ -132,22 +135,21 @@
   async function write() {
     const key = me ? me.id : 'guest', uniq = a => [...new Set(a)];
     let token = store.get('token.' + key); if (!token) { token = [...crypto.getRandomValues(new Uint8Array(20))].map(x => x.toString(16).padStart(2, '0')).join(''); store.set('token.' + key, token); }
-    let B = { word: '', promises: {}, keep: { items: [], text: '' }, change: { items: [], how: [], text: '' }, idea: '', ask: '' }, anon = false, sent = false;
-    try { const r = await API.call('mr_mine', { code, token }); if (r) { B = { ...B, ...r.body }; anon = r.anon; sent = true; } } catch (e) { }
+    let B = { word: '', promises: {}, keep: { items: [], text: '' }, change: { items: [], how: [], text: '' }, idea: '', ask: '' }, sent = false;
+    try { const r = await API.call('mr_mine', { code, token }); if (r) { B = { ...B, ...r.body }; sent = true; } } catch (e) { }
     try { const d = JSON.parse(store.get('draft.' + key)); if (d) { B = { ...B, ...d }; } } catch (e) { }
     const ev = R.events.filter(e => mine(e) && !e.w.includes('home')).map(e => e.t.replace(/\(.*\)|, .*$/g, '').replace(/^\d학년 /, '').replace(/^\d학기 /, '')).filter(x => !/^(체육대회|서·논술형 평가)$/.test(x)), base = ['IB 동학년 협의회', '공개수업', '교육과정 공개의 날', '학년별 체육대회', '매안버스킹', '서·논술형 평가', '생활지도', '공문과 기안'];
     const items = office() ? me.chips : uniq([...(me ? me.duties.filter(x => !/부장$|학년 IB$|^학년/.test(x)).slice(0, 4) : []), ...uniq(ev).slice(0, 7), ...base]).slice(0, 17), Q = questions();
     const chips = (a, on, k) => `<div class="chips" data-k="${k}">${uniq([...a, ...on]).map(x => `<button type="button" class="chip" aria-pressed="${on.includes(x)}">${esc(x)}</button>`).join('')}</div>`, starts = (k, a) => `<div class="starts">${a.map(x => `<button type="button" class="link" data-start="${k}" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>`, ta = (k, v, p, l) => `<textarea data-t="${k}" maxlength="1500" aria-label="${l}" placeholder="${p}">${esc(v)}</textarea>`;
-    const aid = k => `<div class="aid" data-aid="${k}"><button type="button" class="btn small line" data-m="questions">AI에게 질문 받기</button><button type="button" class="btn small line" data-m="draft">AI 문장 제안</button><div class="out" aria-live="polite"></div></div>`;
+    const aid = k => `<div class="aid" data-aid="${k}"><button type="button" class="btn small ai q" data-m="questions"><i aria-hidden="true">✦</i>AI에게 질문 받기</button><button type="button" class="btn small ai d" data-m="draft"><i aria-hidden="true">✦</i>AI 문장 제안</button><div class="out" aria-live="polite"></div></div>`;
     const HOW = ['시기 옮기기', '횟수 줄이기', '합치기', '없애기', '방식 바꾸기', '지원 늘리기'];
-    app.innerHTML = bar() + `<div class="write in"><button class="link" id="back">되돌아보기로 돌아가기</button><h1>내년을 위한 생각 남기기</h1><p class="sub">누르기만 해도 됩니다. 글은 쓰고 싶은 곳에만 쓰세요. 3분이면 충분하고, 빈칸이 있어도 제출됩니다. AI 도우미에는 이름을 보내지 않고, 맡은 업무와 기록, 고르거나 쓴 내용만 Google Gemini로 보냅니다.</p>
+    app.innerHTML = bar(2) + `<div class="write in"><button class="link" id="back">되돌아보기로 돌아가기</button><h1>내년을 위한 생각 남기기</h1><p class="sub">누르기만 해도 됩니다. 글은 쓸 내용이 있는 곳에만 쓰셔도 됩니다. 문장은 되도록 개조식으로 작성해주세요. 빈칸이 있어도 제출할 수 있습니다. AI 도움을 받아도 개인 정보는 보내지 않습니다.</p>
       ${me && me.promises.length ? `<section><h2>${office() ? '7월의 부탁, 어떻게 되었나요?' : '7월에 했던 약속, 어떻게 되었나요?'}</h2><p class="sub">${office() ? '7월 협의회에서 선생님들이 행정실에 부탁한 일입니다.' : '1학기 성찰 때 우리 학년과 부서가 적은 2학기 계획입니다.'}</p>${me.promises.map(p => `<div class="prom"><p>${esc(p)}</p><div class="chips" data-p="${esc(p)}">${['해냈어요', '하는 중', '내년으로'].map(x => `<button type="button" class="chip" aria-pressed="${B.promises[p] === x}">${x}</button>`).join('')}</div></div>`).join('')}</section>` : ''}
-      <section><h2>내년에도 이어 가고 싶은 것</h2>${chips(items, B.keep.items, 'keep')}<div class="hint">${esc(Q.keep)}${starts('keep.text', ['좋았던 점은 ', '아이들이 달라진 점은 ', '내년에도 꼭 '])}</div>${ta('keep.text', B.keep.text, '한 줄이면 충분합니다', '이어 가고 싶은 것')}${aid('keep')}</section>
-      <section><h2>바꾸거나 덜어 내고 싶은 것</h2>${chips(items, B.change.items, 'change')}<div class="how" ${B.change.items.length ? '' : 'hidden'}><p>어떻게 바꾸면 좋을까요?</p>${chips(HOW, B.change.how, 'how')}</div><div class="hint">${esc(Q.change)}${starts('change.text', ['힘들었던 까닭은 ', '이렇게 바꾸면 좋겠습니다. ', '이것은 없어도 '])}</div>${ta('change.text', B.change.text, '한 줄이면 충분합니다', '바꾸고 싶은 것')}${aid('change')}</section>
-      <section><h2>내년을 위해 함께 이야기하고 싶은 것</h2><p class="sub">적어 주신 내용으로 12월 23일 협의회의 이야깃거리를 만듭니다.</p>${ta('idea', B.idea, '예: 전담 시간표를 학년별로 묶어서 짜는 방법', '함께 이야기하고 싶은 것')}${aid('idea')}</section>
-      <section><h2>건의하거나 협의할 일</h2><p class="sub">시설, 예산, 부서 협조처럼 바로 전하고 싶은 내용을 적어 주세요.</p>${ta('ask', B.ask, '', '건의·협의 사항')}</section>
-      <section><h2>올해를 한 단어로 남긴다면?</h2><input class="txt" data-t="word" maxlength="20" aria-label="올해의 한 단어" value="${esc(B.word)}"></section>
-      <section><label class="anon"><input type="checkbox" id="anon" ${anon ? 'checked' : ''}><span><b>이름을 숨기고 제출하기</b><br><span class="sub">관리자 화면에 이름과 소속이 보이지 않고, 7월 약속 응답은 빼고 저장합니다. 맡은 업무를 적으면 누구인지 짐작될 수 있습니다.</span></span></label></section></div>
+      <section><h2>내년에도 이어 가고 싶은 것</h2>${chips(items, B.keep.items, 'keep')}<div class="hint">${esc(Q.keep)}${starts('keep.text', ['- 좋았던 점: ', '- 아이들의 변화: ', '- 내년에도 유지: '])}</div>${ta('keep.text', B.keep.text, '예: - 동학년 협의 시간 정례화로 수업 준비 부담 줄어듦', '이어 가고 싶은 것')}${aid('keep')}</section>
+      <section><h2>바꾸거나 덜어 내고 싶은 것</h2>${chips(items, B.change.items, 'change')}<div class="how" ${B.change.items.length ? '' : 'hidden'}><p>어떻게 바꾸면 좋을까요?</p>${chips(HOW, B.change.how, 'how')}</div><div class="hint">${esc(Q.change)}${starts('change.text', ['- 어려웠던 점: ', '- 개선 방안: ', '- 없애도 될 것: '])}</div>${ta('change.text', B.change.text, '예: - 체육대회 직후 평가 주간 겹침, 일정 분리 필요', '바꾸고 싶은 것')}${aid('change')}</section>
+      <section><h2>내년을 위해 함께 이야기하고 싶은 것</h2><p class="sub">적어 주신 내용으로 12월 23일 협의회의 이야깃거리를 만듭니다.</p>${ta('idea', B.idea, '예: - 전담 시간표를 학년별로 묶어 편성하는 방안', '함께 이야기하고 싶은 것')}${aid('idea')}</section>
+      <section><h2>건의하거나 협의할 일</h2><p class="sub">시설, 예산, 부서 협조처럼 바로 전하고 싶은 내용을 적어 주세요.</p>${ta('ask', B.ask, '예: - 2층 복도 방충망 설치 요청', '건의·협의 사항')}</section>
+      <section><h2>올해를 한 단어로 남긴다면?</h2><input class="txt" data-t="word" maxlength="20" aria-label="올해의 한 단어" value="${esc(B.word)}"></section></div>
       <div class="sendbar"><div class="in"><p id="stat" role="status">${sent ? '이미 제출했습니다. 고쳐서 다시 제출할 수 있습니다.' : '쓰던 내용은 이 기기에 저장됩니다.'}</p><button class="btn" id="send" ${R.open ? '' : 'disabled'}>${sent ? '다시 제출하기' : '제출하기'}</button></div></div>`;
     scrollTo(0, 0); const stat = $('#stat'), past = R.deadline && new Date(Date.now() + 324e5).toISOString().slice(0, 10) > R.deadline; if (!R.open) stat.textContent = '제출 기간이 끝났습니다.'; else if (past) stat.textContent = '마감일이 지났습니다. 지금 제출하면 23일 협의회에 반영되지 못할 수 있습니다.'; else if (R.deadline) stat.textContent += ` ${kdate(R.deadline)}까지 제출해 주세요.`;
     const save = () => store.set('draft.' + key, JSON.stringify(B)), set = (k, v) => { const i = k.indexOf('.'); if (i < 0) B[k] = v; else B[k.slice(0, i)][k.slice(i + 1)] = v; save(); };
@@ -158,7 +160,7 @@
       try {
         const l = await ai(b.dataset.m, { area: k, picks: part.items, how: k === 'change' ? B.change.how : [], text: t.value }), q = b.dataset.m === 'questions';
         out.innerHTML = q ? `<ul class="qs">${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="sub">누르면 글에 들어갑니다. 내 말로 고쳐 쓰세요.</p>${l.map(x => `<button type="button" class="sug">${esc(x)}</button>`).join('')}`;
-        $$('.sug', out).forEach(x => x.onclick = () => { t.value = (t.value ? t.value.trimEnd() + '\n' : '') + x.textContent; set(t.dataset.t, t.value); x.remove(); t.focus(); });
+        $$('.sug', out).forEach(x => x.onclick = () => { t.value = (t.value ? t.value.trimEnd() + '\n' : '') + '- ' + x.textContent.replace(/^[-•·\s]+/, ''); set(t.dataset.t, t.value); x.remove(); t.focus(); });
       } catch (e) { out.innerHTML = `<p class="err">${esc(e.message)}</p>`; } bs.forEach(x => x.disabled = false);
     });
     $$('[data-t]').forEach(e => e.oninput = () => set(e.dataset.t, e.value));
@@ -170,14 +172,14 @@
       c.setAttribute('aria-pressed', on); save();
     });
     $('#send').onclick = async e => {
-      const b = e.target, body = JSON.parse(JSON.stringify(B)), an = $('#anon').checked; if (!body.change.items.length) body.change.how = []; if (an) body.promises = {};
+      const b = e.target, body = JSON.parse(JSON.stringify(B)); if (!body.change.items.length) body.change.how = [];
       if (!(body.word.trim() || Object.keys(body.promises).length || body.keep.items.length || body.keep.text.trim() || body.change.items.length || body.change.text.trim() || body.idea.trim() || body.ask.trim())) { stat.textContent = '하나만이라도 고르거나 적어 주세요.'; return; }
       b.disabled = true; stat.textContent = '제출하는 중입니다.';
-      try { await API.call('mr_submit', { code, pid: me ? me.id : null, guest: guest || null, token, anon: an, body }); store.set('draft.' + key, ''); thanks(body.word.trim()); } catch (x) { stat.textContent = x.message; b.disabled = false; }
+      try { await API.call('mr_submit', { code, pid: me ? me.id : null, guest: guest || null, token, anon: false, body }); store.set('draft.' + key, ''); thanks(body.word.trim()); } catch (x) { stat.textContent = x.message; b.disabled = false; }
     };
   }
   function thanks(w) {
-    app.innerHTML = bar() + `<div class="thanks"><div class="in"><h1>${w ? `‘${esc(w)}’,<br>그런 한 해였군요.` : '잘 받았습니다.'}</h1><p>제출했습니다. 남겨 주신 생각은 2027학년도 교육계획을 준비하는 데 쓰겠습니다. 올 한 해 정말 애쓰셨습니다.</p><p>12월 23일(수) 14시, 도서관에서 만나요.</p><button class="btn" id="ed">내 답 고치기</button> <button class="link" data-exit>처음으로</button></div></div>`; scrollTo(0, 0);
+    app.innerHTML = bar(3) + `<div class="thanks"><div class="in"><h1>${w ? `‘${esc(w)}’,<br>그런 한 해였군요.` : '잘 받았습니다.'}</h1><p>제출했습니다. 남겨 주신 생각은 2027학년도 교육계획을 준비하는 데 쓰겠습니다. 올 한 해 정말 애쓰셨습니다.</p><p>12월 23일(수) 14시, 도서관에서 만나요.</p><button class="btn" id="ed">내 답 고치기</button> <button class="link" data-exit>처음으로</button></div></div>`; scrollTo(0, 0);
     $('#ed').onclick = write;
   }
 const route = () => { tip.hidden = true; const h = location.hash; h === '#admin' ? Admin.start(app) : R && h === '#me' ? story() : R && h === '#write' ? write() : gate(); };
