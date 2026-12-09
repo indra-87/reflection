@@ -178,10 +178,8 @@
       (dRows.length ? `<section class="form"><h2>${gh ? '맡은 업무 성찰하기' : me.grp === '늘봄실' ? '늘봄실 운영 성찰하기' : '나의 분장 업무 성찰하기'}</h2><p class="sub">${dHead() ? `부서 선생님들도 각자 맡은 업무를 적습니다. 부장님은 맡은 업무와 함께, 부서 전체의 건의·협의 사항을 아래 칸에 모아 주세요.` : '1학기 성찰 양식의 ‘업무’ 칸입니다. 한 일은 리뷰에, 내년에 이어 가거나 바꿀 점은 빌드업에 적어 주세요.'}</p>${dRows.map(rowH).join('')}</section>` : '') +
       (cls && !gh ? `<section><h2>우리 학년 교육과정에 한마디</h2><p class="sub">선택입니다. 학년부장님이 쓰는 학년 성찰과 함께 모아 봅니다.</p>${ta('gnote', B.gnote, '◾예: 탐구 단원 산출물 전시를 학년 공동으로 운영하면 좋겠음', '우리 학년 교육과정에 한마디')}</section>` : '');
     const HOW = ['시기 옮기기', '횟수 줄이기', '합치기', '없애기', '방식 바꾸기', '지원 늘리기'];
-    app.innerHTML = bar(2) + `<div class="write in"><button class="link" id="back">되돌아보기로 돌아가기</button><h1>내년을 위한 생각 남기기</h1><p class="sub">누르기만 해도 됩니다. 글은 쓸 내용이 있는 곳에만 쓰셔도 됩니다. 문장은 되도록 개조식으로 작성해주세요. 빈칸이 있어도 제출할 수 있습니다. AI 도움을 받아도 개인 정보는 보내지 않습니다.</p>
+    app.innerHTML = bar(2) + `<div class="write in"><button class="link" id="back">되돌아보기로 돌아가기</button><h1>내년을 위한 생각 남기기</h1><p class="sub">글은 쓸 내용이 있는 곳에만 쓰셔도 됩니다. 문장은 되도록 개조식으로 작성해주세요. 빈칸이 있어도 제출할 수 있습니다. AI 도움을 받아도 개인 정보는 보내지 않습니다.</p>
       ${formH}${me && me.promises.length ? `<section><h2>${office() ? '7월의 부탁, 어떻게 되었나요?' : '7월에 했던 약속, 어떻게 되었나요?'}</h2><p class="sub">${office() ? '7월 협의회에서 선생님들이 행정실에 부탁한 일입니다.' : '1학기 성찰 때 우리 학년과 부서가 적은 2학기 계획입니다.'}</p>${me.promises.map(p => `<div class="prom"><p>${esc(p)}</p><div class="chips" data-p="${esc(p)}">${['해냈어요', '하는 중', '내년으로'].map(x => `<button type="button" class="chip" aria-pressed="${B.promises[p] === x}">${x}</button>`).join('')}</div></div>`).join('')}</section>` : ''}
-      <section><h2>내년에도 이어 가고 싶은 것</h2>${chips(items, B.keep.items, 'keep')}<div class="hint">${esc(Q.keep)}${starts('keep.text', ['◾좋았던 점: ', '◾아이들의 변화: ', '◾내년에도 유지: '])}</div>${ta('keep.text', B.keep.text, '◾예: 동학년 협의 시간 정례화로 수업 준비 부담 줄어듦', '이어 가고 싶은 것')}${aid('keep')}</section>
-      <section><h2>바꾸거나 덜어 내고 싶은 것</h2>${chips(items, B.change.items, 'change')}<div class="how" ${B.change.items.length ? '' : 'hidden'}><p>어떻게 바꾸면 좋을까요?</p>${chips(HOW, B.change.how, 'how')}</div><div class="hint">${esc(Q.change)}${starts('change.text', ['◾어려웠던 점: ', '◾개선 방안: ', '◾없애도 될 것: '])}</div>${ta('change.text', B.change.text, '◾예: 체육대회 직후 평가 주간 겹침, 일정 분리 필요', '바꾸고 싶은 것')}${aid('change')}</section>
       <section><h2>내년을 위해 함께 이야기하고 싶은 것</h2><p class="sub">적어 주신 내용으로 12월 23일 협의회의 이야깃거리를 만듭니다.</p>${ta('idea', B.idea, '◾예: 전담 시간표를 학년별로 묶어 편성하는 방안', '함께 이야기하고 싶은 것')}${aid('idea')}</section>
       <section><h2>${gh ? `${gh}학년 건의·협의 사항` : dHead() ? `${esc(me.dept)} 건의·협의 사항` : '건의하거나 협의할 일'}</h2><p class="sub">시설, 예산, 부서 협조처럼 바로 전하고 싶은 내용을 적어 주세요.</p>${ta('ask', B.ask, '◾예: 2층 복도 방충망 설치 요청', '건의·협의 사항')}</section>
       <section><h2>올해를 한 단어로 남긴다면?</h2><input class="txt" data-t="word" maxlength="20" aria-label="올해의 한 단어" value="${esc(B.word)}"></section></div>
@@ -204,7 +202,7 @@
       t.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); const p = t.selectionStart; t.setRangeText('\n◾', p, t.selectionEnd, 'end'); t.dispatchEvent(new Event('input')); } }); });
     $$('[data-r]').forEach(t => t.oninput = () => setR(t));
     const put = (t, line) => { const v = t.value.replace(/◾\s*$/, '').trimEnd(); t.value = (v ? v + '\n' : '') + '◾' + line.replace(/^[-•·◾▪■\s]+/, ''); t.dataset.r ? setR(t) : set(t.dataset.t, t.value); };
-    $$('.chip.ins').forEach(c => c.onclick = () => { const t = $('textarea[data-r$=".r"]', c.closest('.frow')); put(t, c.textContent + ': '); c.setAttribute('aria-pressed', true); t.focus(); });
+    $$('.chip.ins').forEach(c => c.onclick = () => { const t = $('textarea[data-r$=".r"]', c.closest('.frow')); put(t, c.textContent); c.setAttribute('aria-pressed', true); t.focus(); });
     $$('[data-raid] [data-m]').forEach(b => b.onclick = async () => {
       const w = b.parentElement, k = w.dataset.raid, row = RW.find(r => r.k === k), out = $('.out', w), bs = $$('[data-m]', w), want = b.dataset.w || 'r', t = $(`[data-r="${k}.${want}"]`);
       bs.forEach(x => x.disabled = true); out.innerHTML = '<p class="sub">생각하고 있습니다.</p>';
@@ -223,7 +221,7 @@
     });
     $('#send').onclick = async e => {
       const b = e.target, body = JSON.parse(JSON.stringify(B)); if (!body.change.items.length) body.change.how = []; const cl = v => String(v || '').split('\n').filter(x => x.replace(/[◾\s]/g, '')).join('\n'); Object.keys(body.rows).forEach(k => { if (!RW.some(r => r.k === k)) return delete body.rows[k]; body.rows[k].r = cl(body.rows[k].r); body.rows[k].b = cl(body.rows[k].b); }); ['ask', 'idea', 'gnote'].forEach(k => body[k] = cl(body[k])); body.keep.text = cl(body.keep.text); body.change.text = cl(body.change.text); if (gh) body.grade = gh;
-      if (!(body.word.trim() || Object.keys(body.promises).length || body.keep.items.length || body.keep.text.trim() || body.change.items.length || body.change.text.trim() || body.idea.trim() || body.ask.trim() || body.gnote.trim() || Object.values(body.rows).some(r => r.r || r.b))) { stat.textContent = '하나만이라도 고르거나 적어 주세요.'; return; }
+      if (!(body.word.trim() || Object.keys(body.promises).length || body.idea.trim() || body.ask.trim() || body.gnote.trim() || Object.values(body.rows).some(r => r.r || r.b))) { stat.textContent = '하나만이라도 고르거나 적어 주세요.'; return; }
       b.disabled = true; stat.textContent = '제출하는 중입니다.';
       try { await API.call('mr_submit', { code, pid: me ? me.id : null, guest: guest || null, token, anon: false, body }); store.set('draft.' + key, ''); thanks(body.word.trim()); } catch (x) { stat.textContent = x.message; b.disabled = false; }
     };
