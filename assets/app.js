@@ -8,10 +8,10 @@
   /* 수채화 학교 위의 창문: 세로줄은 주, 층은 요일(위가 월요일). 좌표는 night.webp(900x400)에 맞춥니다 */
   const START = Date.UTC(2026, 2, 2), DAY = 864e5, WEEKS = 45;
   function windows(lit) {
-    let s = ''; const j = (i, k) => (((i * 7919 + k * 104729) % 97) / 97 - .5) * 2.4;
+    let s = ''; const j = (i, k) => (((i * 7919 + k * 104729) % 97) / 97 - .5) * 0;
     for (let w = 0; w < WEEKS; w++) for (let d = 0; d < 5; d++) {
       const iso = new Date(START + (w * 7 + d) * DAY).toISOString().slice(0, 10), v = lit[iso], x = 54 + w * 16.6 + (w >= 23 ? 64 : 0), y = 141 + d * 31.5, i = w * 5 + d, q = [x + j(i, 1), y + j(i, 2), x + 10.5 + j(i, 3), y + j(i, 4), x + 10.5 + j(i, 5), y + 20 + j(i, 6), x + j(i, 7), y + 20 + j(i, 8)].map(n => n.toFixed(1));
-      s += `<g class="w"${v ? ` data-on="${v.length > 3 ? 3 : v.length > 1 ? 2 : 1}" data-tip="${esc(kdate(iso) + '\n' + v.slice(0, 4).join('\n') + (v.length > 4 ? '\n외 ' + (v.length - 4) + '가지' : ''))}"` : ''}>${v ? `<ellipse class="halo" cx="${x + 5.2}" cy="${y + 10}" rx="17" ry="21" fill="url(#halo)"/>` : ''}<path d="M${q[0]} ${q[1]}Q${x + 5.2} ${+q[1] + j(i, 9)} ${q[2]} ${q[3]}L${q[4]} ${q[5]}Q${x + 5.2} ${+q[5] + j(i, 10)} ${q[6]} ${q[7]}z"/></g>`;
+      s += `<g class="w"${v ? ` data-on="${v.length > 3 ? 3 : v.length > 1 ? 2 : 1}" data-tip="${esc(kdate(iso) + '\n' + v.slice(0, 4).join('\n') + (v.length > 4 ? '\n외 ' + (v.length - 4) + '가지' : ''))}"` : ''}>${v ? `<ellipse class="halo" cx="${x + 5.2}" cy="${y + 10}" rx="17" ry="21" fill="url(#halo)"/>` : ''}<path d="M${q[0]} ${q[1]}Q${x + 5.2} ${+q[1]} ${q[2]} ${q[3]}L${q[4]} ${q[5]}Q${x + 5.2} ${+q[5]} ${q[6]} ${q[7]}z"/></g>`;
     }
     return `<div class="nightart"><svg class="bld" viewBox="0 0 900 400" role="img" aria-label="한 해 동안 불이 켜진 학교 창문"><defs><radialGradient id="halo"><stop offset="0" stop-color="#ffcf7d" stop-opacity=".5"/><stop offset="1" stop-color="#ffcf7d" stop-opacity="0"/></radialGradient></defs>${s}</svg></div>`;
   }
