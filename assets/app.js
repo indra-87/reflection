@@ -41,8 +41,8 @@
     };
   }
   async function open(id) { R = await API.call('mr_recap', { code, pid: id }); me = R.person; S = Engine.summarize(R.docs); location.hash = 'me'; }
-  const office = () => me && me.grp === '행정실', title = () => !me ? `${esc(guest)} 선생님` : office() ? '행정실' : `${esc(me.name)} 선생님`;
-  const bar = (st = 1) => `<nav class="topbar"><span class="who"><b>${title()}</b>${me && !office() ? ` <span class="dep">${esc(me.dept)}</span>` : ''}</span><span class="steps">${[['me', '1 한 해 보기'], ['write', '2 생각 남기기']].map(([h, t], i) => i + 1 === st ? `<b aria-current="step">${t}</b>` : `<a href="#${h}">${st === 3 ? '✓ ' + t.slice(2) : t}</a>`).join('')}</span><button class="link" data-exit>이름 다시 입력</button></nav>`;
+  const office = () => me && me.grp === '행정실', team = () => me && ['행정실', '늘봄실'].includes(me.grp), title = () => !me ? `${esc(guest)} 선생님` : team() ? (me.grp === '늘봄실' ? '늘봄실 선생님들' : '행정실') : `${esc(me.name)} 선생님`;
+  const bar = (st = 1) => `<nav class="topbar"><span class="who"><b>${title()}</b>${me && !team() ? ` <span class="dep">${esc(me.dept)}</span>` : ''}</span><span class="steps">${[['me', '1 한 해 보기'], ['write', '2 생각 남기기']].map(([h, t], i) => i + 1 === st ? `<b aria-current="step">${t}</b>` : `<a href="#${h}">${st === 3 ? '✓ ' + t.slice(2) : t}</a>`).join('')}</span><button class="link" data-exit>이름 다시 입력</button></nav>`;
   document.addEventListener('click', e => { if (e.target.closest('[data-exit]')) location.hash = ''; });
 
   /* AI 도우미. 이름은 보내지 않습니다 */
@@ -72,7 +72,7 @@
   function story() {
     const n = title(), off = office(), home = me && me.tags.includes('home'), L = litDays(), days = Object.keys(L).length, T = S.themes.slice(0, 12), mx = T[0] ? T[0][1] : 1, st = me ? me.stats : {}; let h = bar(1);
     const scene = (c, when, head, body) => h += `<section class="scene ${c}"><div class="in">${when ? `<p class="when">${when}</p>` : ''}<h2>${head}</h2>${body}</div></section>`, art = k => h += `<div class="band ${k}" aria-hidden="true"></div>`;
-    const late = me && me.joined, mates = R.mates || [], dep = !me || off ? '' : `<p class="lead">${me.dept === '관리' ? '' : `올해 <b>${esc(me.dept)}</b>에서 ${mates.length ? mates.map(m => esc(m.name)).join(', ') + ' 선생님과 ' : ''}함께했습니다.`}</p>`;
+    const late = me && me.joined, mates = R.mates || [], dep = !me || off ? '' : me.grp === '늘봄실' ? `<p class="lead">올해 <b>늘봄실</b>에서 ${[me.name, ...(me.alias || [])].map(esc).join(', ')} 선생님이 함께했습니다.</p>` : `<p class="lead">${me.dept === '관리' ? '' : `올해 <b>${esc(me.dept)}</b>에서 ${mates.length ? mates.map(m => esc(m.name)).join(', ') + ' 선생님과 ' : ''}함께했습니다.`}</p>`;
     scene('s1', late || off ? '' : '3월 3일, 아침 8시 40분', late ? `${n},<br>${+me.since.slice(5, 7)}월에 우리 학교에<br>새 빛깔이 번졌습니다.` : off ? '행정실이 있어<br>학교의 하루가<br>멈추지 않았습니다.' : `${n},<br>우리의 봄은<br>그렇게 시작되었지요.`,
       me ? `<p class="lead">${off ? '교실에 불이 켜지고, 급식이 나오고, 아이들이 버스에 오르기까지. 그 뒤에는 늘 행정실의 손길이 있었습니다.' : `${esc(me.role)}. ${esc(me.note || (home ? '아이들이 책을 펴는 8시 40분, 교실에는 선생님이 있었습니다.' : '아이들이 책을 펴는 8시 40분, 학교의 하루는 선생님이 있어 시작되었습니다.'))}`}</p>${dep}${me.duties.length ? `<ul class="duties">${me.duties.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}` : '<p class="lead">올해 우리 학교가 지나온 날들을 함께 보시겠어요?</p>');
     if (S.total || R.intake) {
