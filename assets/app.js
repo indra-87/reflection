@@ -2,7 +2,7 @@
   const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)], { esc } = U, app = $('#app');
   const store = { get(k) { try { return localStorage.getItem('maean.' + k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('maean.' + k, v); } catch (e) { } } };
   let code = store.get('code') || '', me = null, R = null, S = null, guest = '';
-  const md1 = d => +d.slice(5, 7) + '.' + +d.slice(8, 10) + '.', kdate = d => +d.slice(5, 7) + '월 ' + +d.slice(8, 10) + '일', fmt = n => Number(n).toLocaleString('ko-KR');
+  const md1 = d => +d.slice(5, 7) + '.' + +d.slice(8, 10) + '.', rng = (d, e) => !e || e === d ? md1(d) : md1(d) + '-' + (e.slice(5, 7) === d.slice(5, 7) ? +e.slice(8, 10) + '.' : md1(e)), kdate = d => +d.slice(5, 7) + '월 ' + +d.slice(8, 10) + '일', fmt = n => Number(n).toLocaleString('ko-KR');
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
   /* 수채화 학교 위의 창문: 세로줄은 주, 층은 요일(위가 월요일). 좌표는 night.webp(900x400)에 맞춥니다 */
@@ -92,12 +92,12 @@
     }
     if (facts.length) scene('s4', '', home ? '교실에서, 아이들과' : '수업으로 만난 날', `<ul class="facts">${facts.map(f => `<li><b>${f[0]}</b><span>${f[1]}</span></li>`).join('')}</ul><p class="after">매일 아침 교육활동 안내에 적힌 일정으로 세었습니다.</p>`);
     if (me && !off) {
-      let o = ''; for (let m = 3; m <= 12; m++) { const ev = R.events.filter(e => +e.d.slice(5, 7) === m && mine(e) && !e.w.every(t => t === 'home' || t === 'all')).slice(0, 5).map(e => [e.d, e.t, 1]), d = S.hl[m]; if (d) ev.push([d.d, d.t, 0]); if (ev.length) o += `<li><b>${m}월</b><ul>${ev.sort((a, b) => a[0] < b[0] ? -1 : 1).map(x => `<li class="${x[2] ? 'mine' : ''}"><time>${md1(x[0])}</time><span>${esc(x[1])}</span></li>`).join('')}</ul></li>`; }
+      let o = ''; for (let m = 3; m <= 12; m++) { const ev = R.events.filter(e => +e.d.slice(5, 7) === m && mine(e) && !e.w.every(t => t === 'home' || t === 'all')).slice(0, 5).map(e => [e.d, e.t, 1, e.e]), d = S.hl[m]; if (d) ev.push([d.d, d.t, 0]); if (ev.length) o += `<li><b>${m}월</b><ul>${ev.sort((a, b) => a[0] < b[0] ? -1 : 1).map(x => `<li class="${x[2] ? 'mine' : ''}"><time>${rng(x[0], x[3])}</time><span>${esc(x[1])}</span></li>`).join('')}</ul></li>`; }
       if (o) scene('s5', '', '달마다 남은 장면', `<p class="lead">굵은 글씨는 아이들, 동료들과 함께한 일정이고 나머지는 선생님이 쓴 문서입니다.</p><ol class="months">${o}</ol>`);
     }
     art('autumn');
     const tot = Object.values(R.months || {}).reduce((a, b) => a + b, 0), sc = R.school || {}; let om = '';
-    for (let m = 3; m <= 12; m++) { const ev = R.events.filter(e => +e.d.slice(5, 7) === m && common(e)); if (ev.length) om += `<li><b>${m}월</b><ul>${ev.map(e => `<li><time>${md1(e.d)}</time><span>${esc(e.t)}</span></li>`).join('')}</ul></li>`; }
+    for (let m = 3; m <= 12; m++) { const ev = R.events.filter(e => +e.d.slice(5, 7) === m && common(e)); if (ev.length) om += `<li><b>${m}월</b><ul>${ev.map(e => `<li><time>${rng(e.d, e.e)}</time><span>${esc(e.t)}</span></li>`).join('')}</ul></li>`; }
     scene('s6', '', '우리가 함께 그린 한 해', `<p class="lead">혼자였다면 하지 못했을 일들입니다.</p><ul class="facts"><li><b>${fmt(sc.lessons || 0)}번</b><span>공개수업(좋은수업, 동료장학)으로 서로에게 교실 문을 열었습니다.</span></li><li><b>${fmt(sc.swim || 0)}번</b><span>학급별로 아이들과 생활수영을 다녀왔습니다.</span></li><li><b>${fmt(sc.ib || 0)}번</b><span>학년마다 IB 동학년 협의회로 모였습니다.</span></li><li><b>${fmt(tot)}건</b><span>학교 이름으로 문서가 오갔습니다.</span></li></ul><ol class="months">${om}</ol>`);
     const ASK = off ? ['올해 행정실이 가장 바빴던 때는 언제였나요?', '어떤 교육활동을 가장 많이 뒷받침했나요?', '올해를 한 문장으로 정리해 주세요'] : ['올해 나는 어떤 일에 마음을 많이 썼나요?', '1학기와 2학기는 어떻게 달랐나요?', '올해의 나에게 한마디 해 주세요'];
     scene('s8', '', '나의 올해에게 물어보기', `<p class="lead">${off ? '행정실' : '선생님'}의 기록을 읽은 AI가 대답합니다. 눌러서 묻거나 직접 적어 보세요.</p><div class="chips">${ASK.map(q => `<button type="button" class="chip" data-q>${q}</button>`).join('')}</div><div class="chat" aria-live="polite"></div><form class="askf"><input class="txt" maxlength="300" aria-label="질문" placeholder="예: 5월에는 무슨 일이 있었나요?"><button class="btn small">물어보기</button></form><p class="after">질문을 입력하여도 AI에게 선생님의 개인 정보를 보내지 않습니다. 역할과 업무, 일정, 문서 제목만 가지고 답변하므로 AI의 답은 틀릴 수 있습니다.</p>`);
