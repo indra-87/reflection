@@ -27,7 +27,7 @@
     const h = location.hash.match(/^#c=(.+)/); me = R = null; guest = ''; if (h) { code = decodeURIComponent(h[1]); store.set('code', code); history.replaceState(null, '', location.pathname + location.search); }
     scrollTo(0, 0);
     if (!API.ready) { app.innerHTML = '<div class="gate"><div class="in"><h1>아직 연결 전입니다</h1><p>config.js에 Supabase 주소와 키를 넣으면 시작할 수 있습니다. 자세한 순서는 README.md에 있습니다.</p></div></div>'; return; }
-    app.innerHTML = `<div class="gate"><a class="admlink" href="#admin">관리자</a><div class="in"><h1>선생님의 2026년은<br>어떤 빛깔이었나요?</h1><p>이름을 적으면 봄부터 겨울까지, 선생님이 지나온 날들을 펼쳐 드립니다.</p>
+    app.innerHTML = `<div class="gate"><div class="in"><h1>선생님의 2026년은<br>어떤 빛깔이었나요?</h1><p>이름을 적으면 봄부터 겨울까지, 선생님이 지나온 날들을 펼쳐 드립니다.</p>
       <form>${code ? '' : '<label>입장 코드<input name="code" autocomplete="off" required></label>'}<input name="name" aria-label="이름" placeholder="이름을 적어 주세요" autocomplete="name" required maxlength="20"><button class="btn">펼쳐 보기</button><p class="err" role="alert" ${err ? '' : 'hidden'}>${esc(err || '')}</p></form><div id="pick"></div></div></div>`;
     $('form').onsubmit = async ev => {
       ev.preventDefault(); const f = ev.target, b = $('button', f), er = $('.err', f), name = f.name.value.trim(); if (f.code) code = f.code.value.trim(); b.disabled = true; er.hidden = true; $('#pick').innerHTML = '';
