@@ -1,7 +1,7 @@
 (function () {
   const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)], { esc, md } = U;
   let app, code = '', A = null, tab = 'now', ai = null; const picked = new Set();
-  const GR = ['1학년', '2학년', '3학년', '4학년', '5학년', '6학년', '교과전담', '비교과', '유치원', '돌봄·방과후', '교무행정', '행정실', '관리자'];
+  const GR = ['1학년', '2학년', '3학년', '4학년', '5학년', '6학년', '교과전담', '비교과', '유치원', '늘봄실', '돌봄·방과후', '교무행정', '행정실', '관리자'];
   const ss = { get() { try { return localStorage.getItem('maean.adm') || ''; } catch (e) { return ''; } }, set(v) { try { localStorage.setItem('maean.adm', v); } catch (e) { } } };
   const call = (f, a) => API.call(f, { code, ...a }), P = id => A.people.find(p => p.id === id), T = id => A.topics.find(t => t.id === id);
   const who = r => r.anon ? '이름 숨김' : r.person ? (P(r.person) ? `${P(r.person).name} (${P(r.person).role})` : '명단에서 삭제된 분') : (r.guest || '이름 없음') + ' (명단 외)', grp = r => r.anon ? '이름 숨김' : (P(r.person) || {}).grp || '명단 외', dept = r => r.anon ? '' : (P(r.person) || {}).dept || '';
@@ -30,8 +30,9 @@
 
   function now(v) {
     const R = A.responses.map(r => r.body), words = count(R.map(b => (b.word || '').trim()).filter(Boolean)), must = A.people.filter(p => !p.optional), by = now.by || '학년·소속별', key = by === '부서별' ? p => p.dept : p => p.grp, gs = [...new Set(by === '부서별' ? must.map(key) : GR)];
-    v.innerHTML = `<h2>${must.length}명 중 ${must.filter(p => A.done.includes(p.id)).length}명 제출</h2><p class="muted">돌봄·방과후는 인원에서 뺐습니다. 받은 응답은 모두 ${A.responses.length}건입니다. 이름을 숨긴 분도 제출한 것으로 표시되지만, 어느 응답인지는 연결되지 않습니다.</p>
-      <div class="row"><select id="nb" aria-label="묶는 방법">${['학년·소속별', '부서별'].map(x => `<option ${x === by ? 'selected' : ''}>${x}</option>`).join('')}</select><button class="btn small" id="c">미제출 명단 복사</button></div><p class="muted">✓ 표시가 제출한 분입니다.</p><div class="names">${gs.map(g => { const l = must.filter(p => key(p) === g); return l.length ? `<p><span class="muted">${g} ${l.filter(p => A.done.includes(p.id)).length}/${l.length}</span> ${l.map(p => A.done.includes(p.id) ? `<b>${esc(p.name)} ✓</b>` : esc(p.name)).join(', ')}</p>` : ''; }).join('')}</div>
+    const nd = must.filter(p => A.done.includes(p.id)).length, pc = (a, b) => b ? Math.round(a / b * 100) : 0;
+    v.innerHTML = `<h2>제출률 ${pc(nd, must.length)}% <span class="muted" style="font-size:.62em">${must.length}명 중 ${nd}명 제출</span></h2><div class="rate" role="progressbar" aria-valuenow="${pc(nd, must.length)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pc(nd, must.length)}%"></i></div><p class="muted">돌봄교실은 인원에서 뺐습니다. 받은 응답은 모두 ${A.responses.length}건입니다. 응답을 삭제하면 그분의 제출 표시도 함께 지워집니다.</p>
+      <div class="row"><select id="nb" aria-label="묶는 방법">${['학년·소속별', '부서별'].map(x => `<option ${x === by ? 'selected' : ''}>${x}</option>`).join('')}</select><button class="btn small" id="c">미제출 명단 복사</button></div><p class="muted">✓ 표시가 제출한 분입니다.</p><div class="names">${gs.map(g => { const l = must.filter(p => key(p) === g); return l.length ? `<p><span class="muted">${g} ${l.filter(p => A.done.includes(p.id)).length}/${l.length} (${pc(l.filter(p => A.done.includes(p.id)).length, l.length)}%)</span> ${l.map(p => A.done.includes(p.id) ? `<b>${esc(p.name)} ✓</b>` : esc(p.name)).join(', ')}</p>` : ''; }).join('')}</div>
       <div class="grid"><section><h2>이어 가고 싶은 것</h2>${bars(count(R.flatMap(b => b.keep.items)).slice(0, 12))}</section><section><h2>바꾸고 싶은 것</h2>${bars(count(R.flatMap(b => b.change.items)).slice(0, 12))}</section><section><h2>바꾸는 방법</h2>${bars(count(R.flatMap(b => b.change.how)))}</section><section><h2>7월의 약속</h2>${bars(count(R.flatMap(b => Object.values(b.promises))))}</section><section><h2>올해의 한 단어</h2>${bars(words.slice(0, 20))}</section></div>`;
     $('#nb').onchange = e => { now.by = e.target.value; draw(); }; $('#c').onclick = e => copy(must.filter(p => !A.done.includes(p.id)).map(p => `${p.grp} ${p.name}`).join('\n'), e.target);
   }

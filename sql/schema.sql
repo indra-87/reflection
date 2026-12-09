@@ -153,6 +153,12 @@ create or replace function public.mr_admin_del(code text, kind text, id text) re
 begin
   perform maean_review.need(code, 'admin');
   if kind not in ('people','events','topics','responses') then raise exception 'BAD_KIND'; end if;
+  if kind = 'responses' then   -- 응답을 지우면, 그분의 다른 응답이 없을 때 제출 표시도 지웁니다
+    with gone as (delete from maean_review.responses r where r.id::text = mr_admin_del.id returning r.person)
+    delete from maean_review.done d using gone where d.person = gone.person
+      and not exists (select 1 from maean_review.responses r2 where r2.person = gone.person and r2.id::text <> mr_admin_del.id);
+    return true;
+  end if;
   execute format('delete from maean_review.%I where id::text = $1', kind) using mr_admin_del.id;
   return true;
 end $$;

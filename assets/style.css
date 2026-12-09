@@ -93,3 +93,5 @@ dialog{border:0;border-radius:8px;padding:26px;width:min(760px,94vw);max-height:
 .w path{fill:#3a4890;stroke:#26336b;stroke-width:1}
 .gate::after{content:"올해의 나, 다시 만나 볼까요?";position:absolute;left:max(16px,calc(50% - 560px));top:clamp(250px,36vh,340px);font:700 clamp(17px,2vw,26px)/1.3 var(--pen);color:#26336b;transform:rotate(-8deg)}
 @media(max-width:860px){.gate::after{display:none}}
+
+.rate{height:12px;border-radius:8px;background:#ece6d8;overflow:hidden;margin:6px 0 10px;max-width:560px}.rate i{display:block;height:100%;background:#5b95e6;border-radius:8px}
