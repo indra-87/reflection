@@ -24,7 +24,7 @@
 
   /* 입장 */
   function gate(err) {
-    const h = location.hash.match(/^#c=(.+)/); me = R = null; guest = ''; if (h) { code = decodeURIComponent(h[1]); store.set('code', code); history.replaceState(null, '', location.pathname + location.search); }
+    const h = location.hash.match(/^#c=(.+)/); me = R = null; guest = ''; if (h) { code = decodeURIComponent(h[1]); store.set('code', code); } if (h || /^#(me|write)$/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
     scrollTo(0, 0);
     if (!API.ready) { app.innerHTML = '<div class="gate"><div class="in"><h1>아직 연결 전입니다</h1><p>config.js에 Supabase 주소와 키를 넣으면 시작할 수 있습니다. 자세한 순서는 README.md에 있습니다.</p></div></div>'; return; }
     app.innerHTML = `<div class="gate"><div class="in"><h1>선생님의 2026년은<br>어떤 빛깔이었나요?</h1><p>이름을 적으면 봄부터 겨울까지, 선생님이 지나온 날들을 펼쳐 드립니다.</p>
@@ -40,7 +40,7 @@
       } catch (e) { if (/코드/.test(e.message)) { code = ''; store.set('code', ''); gate(e.message); return; } er.textContent = e.message; er.hidden = false; } finally { b.disabled = false; }
     };
   }
-  async function open(id) { R = await API.call('mr_recap', { code, pid: id }); me = R.person; S = Engine.summarize(R.docs); location.hash = 'me'; }
+  async function open(id) { R = await API.call('mr_recap', { code, pid: id }); me = R.person; S = Engine.summarize(R.docs); if (location.hash === '#me') route(); else location.hash = 'me'; }
   const office = () => me && me.grp === '행정실', team = () => me && ['행정실', '늘봄실'].includes(me.grp), title = () => !me ? `${esc(guest)} 선생님` : team() ? (me.grp === '늘봄실' ? '늘봄실 선생님들' : '행정실') : `${esc(me.name)} 선생님`;
   const bar = (st = 1) => `<nav class="topbar"><span class="who"><b>${title()}</b>${me && !team() ? ` <span class="dep">${esc(me.dept)}</span>` : ''}</span><span class="steps">${[['me', '1 한 해 보기'], ['write', '2 생각 남기기']].map(([h, t], i) => i + 1 === st ? `<b aria-current="step">${t}</b>` : `<a href="#${h}">${st === 3 ? '✓ ' + t.slice(2) : t}</a>`).join('')}</span><button class="link" data-exit>이름 다시 입력</button></nav>`;
   document.addEventListener('click', e => { if (e.target.closest('[data-exit]')) location.hash = ''; });
