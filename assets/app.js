@@ -40,7 +40,7 @@
       } catch (e) { if (/코드/.test(e.message)) { code = ''; store.set('code', ''); gate(e.message); return; } er.textContent = e.message; er.hidden = false; } finally { b.disabled = false; }
     };
   }
-  async function open(id) { R = await API.call('mr_recap', { code, pid: id }); me = R.person; S = Engine.summarize(R.docs); if (location.hash === '#me') route(); else location.hash = 'me'; }
+  async function open(id) { R = await API.call('mr_recap', { code, pid: id }); R.daily = R.events.filter(e => e.src); R.events = R.events.filter(e => !e.src); me = R.person; S = Engine.summarize(R.docs); if (location.hash === '#me') route(); else location.hash = 'me'; }
   const office = () => me && me.grp === '행정실', team = () => me && ['행정실', '늘봄실'].includes(me.grp), title = () => !me ? `${esc(guest)} 선생님` : team() ? (me.grp === '늘봄실' ? '늘봄실 선생님들' : '행정실') : `${esc(me.name)} 선생님`;
   const bar = (st = 1) => `<nav class="topbar"><span class="who"><b>${title()}</b>${me && !team() ? ` <span class="dep">${esc(me.dept)}</span>` : ''}</span><span class="steps">${[['me', '1 한 해 보기'], ['write', '2 생각 남기기']].map(([h, t], i) => i + 1 === st ? `<b aria-current="step">${t}</b>` : `<a href="#${h}">${st === 3 ? '✓ ' + t.slice(2) : t}</a>`).join('')}</span><button class="link" data-exit>이름 다시 입력</button></nav>`;
   document.addEventListener('click', e => { if (e.target.closest('[data-exit]')) location.hash = ''; });
@@ -48,13 +48,17 @@
   /* AI 도우미. 이름은 보내지 않습니다 */
   const gHead = () => me ? +((me.role.match(/(\d)학년부장/) || [])[1] || 0) : 0, dHead = () => !!me && /부장/.test(me.role) && !gHead();
   /* 사업 목록: 문서를 사업 단위로 묶어 접었다 펼 수 있게 */
-  const pjRow = p => `<details class="pj"><summary><span class="nm">${esc(p.name)}</span><span class="pd">${rng(p.from, p.to)}</span><span class="pn">${p.n}건</span>${p.stages.map(x => `<i>${x}</i>`).join('')}</summary><ul>${p.items.map(x => `<li><time>${md1(x.d)}</time>${x.m === 'P' ? '<b>기안</b>' : '<b class="r">접수</b>'}${esc(x.t)}</li>`).join('')}</ul></details>`;
+  const pjRow = p => `<details class="pj"><summary><span class="nm">${esc(p.name)}</span><span class="pd">${rng(p.from, p.to)}</span><span class="pn">${p.n}건</span>${p.stages.map(x => `<i>${x}</i>`).join('')}</summary><ul>${p.items.map(x => `<li><time>${md1(x.d)}</time>${x.m === 'P' ? '<b>기안</b>' : x.m === 'E' ? '<b class="e">안내</b>' : '<b class="r">접수</b>'}${esc(x.t)}</li>`).join('')}</ul></details>`;
   function workList(docs, duties, opt = {}) {
     const all = Engine.projects(docs), mine = all.filter(p => p.P), got = all.filter(p => !p.P);
     let h = mine.length ? Engine.byDuty(mine, duties).map(g => `<div class="duty"><h3>${esc(g.duty)}</h3>${g.list.map(pjRow).join('')}</div>`).join('') : `<p class="lead">${opt.none || '직접 기안한 문서는 없었습니다.'}</p>`;
     if (got.length && !opt.noGot) h += `<details class="got"><summary>받아 본 공문 ${got.reduce((a, p) => a + p.n, 0)}건, ${got.length}가지</summary><p class="after">담당자로 받은 공문입니다. 직접 추진한 일과 나눠 두었습니다.</p>${got.map(pjRow).join('')}</details>`;
     return h;
   }
+  /* 교육활동 안내(일일)에서 찾은 일: 담당자 태그(p:아이디), 학년(g5), 반(c5-3) */
+  const dailyOf = f => (R.daily || []).filter(f), myDaily = () => me ? dailyOf(e => e.w.includes('p:' + me.id)) : [], gradeDaily = g => dailyOf(e => e.w.some(t => t === 'g' + g || t.startsWith('c' + g + '-')));
+  const dAgg = (l, g) => Engine.projects(l.map(e => ({ d: e.d, t: e.t, m: 'E', w: e.w }))).map(p => { const cs = new Set(); p.items.forEach(x => x.w.forEach(t => g && t.startsWith('c' + g + '-') && cs.add(t.slice(1)))); return { ...p, days: new Set(p.items.map(x => x.d)).size, cls: [...cs].sort() }; }).sort((a, b) => b.days - a.days || (a.from < b.from ? -1 : 1));
+  const dRow = p => `<details class="pj"><summary><span class="nm">${esc(p.name)}</span><span class="pd">${rng(p.from, p.to)}</span><span class="pn">${p.days}일${p.cls.length ? `, ${p.cls.length}개 반` : ''}</span></summary><ul>${p.items.map(x => `<li><time>${md1(x.d)}</time><b class="e">안내</b>${esc(x.t)}${x.w.filter(t => /^c\d-/.test(t)).length ? ` <small>(${x.w.filter(t => /^c\d-/.test(t)).map(t => t.slice(1)).join(', ')})</small>` : ''}</li>`).join('')}</ul></details>`;
   const ai = (mode, x) => API.ai({ mode, code, pid: me ? me.id : null, ...x });
 
   const mine = e => me && e.d >= (me.since || '') && e.w.some(t => t !== 'all' && me.tags.includes(t));
@@ -92,10 +96,11 @@
     }
     art('summer');
     if (T.length >= 2) scene('s3', '', off ? '행정실이 뒷받침한 일들' : '한 해를 물들인 말들', `<p class="lead">문서 제목에서 가장 자주 만난 주제는 ‘${esc(T[0][0])}’, 그다음은 ‘${esc(T[1][0])}’입니다.</p><ul class="words">${T.map(([w, c], i) => `<li class="${i < 3 ? 'dab d' + i : ''}" style="font-size:${Math.round(19 + 33 * Math.sqrt(c / mx))}px;font-weight:${c > mx * .4 ? 700 : 400}">${esc(w)}</li>`).join('')}</ul><p class="after">글자가 클수록 자주 다룬 주제입니다. 직접 기안한 문서를 두 배로 셌습니다.</p>`);
-    if (me && !off && S.total) scene('sw', '올해 한 일, 빠짐없이', '나의 분장 업무', `<p class="lead">직접 기안한 문서를 사업별로 묶어 분장 업무 아래에 나눠 두었습니다. 사업 이름을 누르면 그 사업의 문서가 날짜순으로 펼쳐집니다.</p>${workList(R.docs, me.duties)}<p class="after">문서 제목으로 묶은 것이라 실제 사업 단위와 조금 다를 수 있습니다. 제목을 가린 문서는 넣지 않았습니다.</p>`);
+    if (me && !off && (S.total || myDaily().length)) scene('sw', '올해 한 일, 빠짐없이', '나의 분장 업무', `<p class="lead">직접 기안한 문서를 사업별로 묶어 분장 업무 아래에 나눠 두었습니다. 사업 이름을 누르면 그 사업의 문서가 날짜순으로 펼쳐집니다.</p>${workList(R.docs, me.duties)}${myDaily().length ? `<div class="duty"><h3>교육활동 안내에 실린 담당 일</h3><p class="after">공문에는 없어도 매일 아침 교육활동 안내에 실린 일 가운데, 맡은 업무와 이름이 맞는 것을 모았습니다.</p>${dAgg(myDaily()).map(dRow).join('')}</div>` : ''}<p class="after">문서 제목과 교육활동 안내로 묶은 것이라 실제 사업 단위와 조금 다를 수 있습니다. 제목을 가린 문서는 넣지 않았습니다.</p>`);
     if (dHead() && (R.team || []).length) scene('sd', '부서 전체 보기', `${esc(me.dept)}의 한 해`, `<p class="lead">부서 선생님들이 맡은 업무와, 업무마다 기안한 사업입니다. 부서 성찰 자료를 정리할 때 빠진 사업이 없는지 살펴보세요.</p>${R.team.map(t => { const pj = Engine.projects(t.docs).filter(p => p.P); return `<details class="mem"><summary><b>${esc((t.duties || [])[0] || t.role)}</b> <span>${esc(t.name)}</span><span class="pn">사업 ${pj.length}가지</span></summary>${pj.length ? pj.map(pjRow).join('') : '<p class="after">직접 기안한 문서가 없습니다.</p>'}</details>`; }).join('')}`);
     if (gHead()) { const g = gHead(), mine = e => e.w.some(t => t === 'g' + g || t.startsWith('c' + g + '-')); let gm = ''; for (let m = 3; m <= 12; m++) { const ev = R.events.filter(e => +e.d.slice(5, 7) === m && mine(e)); if (ev.length) gm += `<li><b>${m}월</b><ul>${ev.map(e => { const cs = e.w.filter(t => t.startsWith('c' + g + '-')).map(t => t.slice(1)); return `<li><time>${rng(e.d, e.e)}</time><span>${esc(e.t)}${cs.length && !e.w.includes('g' + g) ? ` <small>(${cs.join(', ')})</small>` : ''}</span></li>`; }).join('')}</ul></li>`; }
-      if (gm) scene('sg', '학년 전체 보기', `${g}학년의 한 해`, `<p class="lead">교육활동 안내에 실린 ${g}학년 행사와 체험학습입니다. 학년 교육과정 성찰을 쓸 때 참고하세요.</p><ol class="months">${gm}</ol>`); }
+      const ga = dAgg(gradeDaily(g), g);
+      if (gm || ga.length) scene('sg', '학년 전체 보기', `${g}학년의 한 해`, `<p class="lead">교육활동 안내에 실린 ${g}학년 행사와 체험학습입니다. 학년 교육과정 성찰을 쓸 때 참고하세요.</p>${gm ? `<ol class="months">${gm}</ol>` : ''}${ga.length ? `<div class="duty"><h3>날마다 안내된 학년 교육활동</h3><p class="after">생활수영, 협의회, 검사처럼 여러 날에 걸쳐 반별로 이어진 일입니다. 이름을 누르면 날짜와 반이 펼쳐집니다.</p>${ga.map(dRow).join('')}</div>` : ''}`); }
     const facts = [];
     if (me) {
       st.lessons.forEach(l => facts.push([md1(l.d), `${l.c ? esc(l.c) + (/\d-\d/.test(l.c) ? '반에서 ' : '에서 ') : ''}${l.s ? esc(l.s) + ' ' : ''}수업을 동료에게 열어 보였습니다.`]));
@@ -163,15 +168,15 @@
     const aid = k => `<div class="aid" data-aid="${k}"><button type="button" class="btn small ai q" data-m="questions"><i aria-hidden="true">✦</i>AI에게 질문 받기</button><button type="button" class="btn small ai d" data-m="draft"><i aria-hidden="true">✦</i>AI 문장 제안</button><div class="out" aria-live="polite"></div></div>`;
     /* 성찰 양식 칸: 학년부장은 학년 영역, 모두는 분장 업무 */
     const gh = gHead(), cls = me && (me.tags.find(t => /^c\d-\d$/.test(t)) || ''), pjs = me ? Engine.projects(R.docs).filter(p => p.P) : [], RW = [];
-    if (gh) [['g.cur', '교육과정 운영', 'IB 탐구 단원, 교과와 창체, 평가(서·논술형), 학교자율시간'], ['g.ev', '행사', '체험학습, 학년 행사, 학교 행사 참여'], ['g.life', '생활지도', '생활 습관, 교우 관계, 안전, 가정과의 소통']].forEach(([k, a, sub]) => RW.push({ k, a, sub, grp: 'grade', chips: R.events.filter(e => e.w.some(t => t === 'g' + gh || t.startsWith('c' + gh + '-'))).map(e => e.t.replace(/\(.*\)/g, '').trim()) }));
+    if (gh) [['g.cur', '교육과정 운영', 'IB 탐구 단원, 교과와 창체, 평가(서·논술형), 학교자율시간'], ['g.ev', '행사', '체험학습, 학년 행사, 학교 행사 참여'], ['g.life', '생활지도', '생활 습관, 교우 관계, 안전, 가정과의 소통']].forEach(([k, a, sub]) => RW.push({ k, a, sub, grp: 'grade', chips: [...R.events.filter(e => e.w.some(t => t === 'g' + gh || t.startsWith('c' + gh + '-'))).map(e => e.t.replace(/\(.*\)/g, '').trim()), ...dAgg(gradeDaily(gh), gh).map(p => p.name)] }));
     if (me && !office()) {
       if (me.grp === '늘봄실') [['d.after', '방과후 프로그램'], ['d.care', '돌봄 프로그램']].forEach(([k, a]) => RW.push({ k, a, sub: '', grp: 'duty', chips: pjs.filter(p => (k === 'd.care') === /돌봄/.test(p.name)).map(p => p.name) }));
       else { const du = me.duties.filter(d => !/부장$|^학년|학년 IB$/.test(d)), head = gh ? '' : du[0] || me.role, sub = gh ? du : du.slice(1);
-        if (head || sub.length) RW.push({ k: 'd.main', a: head || '맡은 업무', sub: sub.join(', '), grp: 'duty', chips: pjs.map(p => p.name) }); }
+        if (head || sub.length) RW.push({ k: 'd.main', a: head || '맡은 업무', sub: sub.join(', '), grp: 'duty', chips: [...pjs.map(p => p.name), ...dAgg(myDaily()).map(p => p.name)] }); }
     }
     RW.forEach(r => { B.rows[r.k] = { a: r.a, r: '', b: '', ...(B.rows[r.k] || {}) }; B.rows[r.k].a = r.a; });
-    const rowH = r => `<div class="frow" data-row="${r.k}"><h3>${esc(r.a)}</h3>${r.sub ? `<p class="sub">${esc(r.sub)}</p>` : ''}${r.chips.length ? `<details class="pjc"><summary>${r.grp === 'grade' ? '올해 학년 일정' : '올해 기안한 사업'} ${uniq(r.chips).length}가지 보기 <span>누르면 리뷰 칸에 들어갑니다</span></summary><div class="chips">${uniq(r.chips).slice(0, 40).map(x => `<button type="button" class="chip ins">${esc(x)}</button>`).join('')}</div></details>` : ''}
-      <div class="rb"><label>2026 리뷰<textarea data-r="${r.k}.r" maxlength="2000" placeholder="◾한 일과 결과, 좋았던 점과 아쉬운 점">${esc(B.rows[r.k].r)}</textarea></label><label>2027 빌드업<textarea data-r="${r.k}.b" maxlength="2000" placeholder="◾내년에 이어 가거나 바꿀 점, 예정된 일">${esc(B.rows[r.k].b)}</textarea></label></div>
+    const rowH = r => `<div class="frow" data-row="${r.k}"><h3>${esc(r.a)}</h3>${r.sub ? `<p class="sub">${esc(r.sub)}</p>` : ''}${r.chips.length ? `<details class="pjc"><summary>${r.grp === 'grade' ? '올해 학년 일정' : '올해 한 사업과 일정'} ${uniq(r.chips).length}가지 보기 <span>누르면 리뷰 칸에 들어갑니다</span></summary><div class="chips">${uniq(r.chips).slice(0, 40).map(x => `<button type="button" class="chip ins">${esc(x)}</button>`).join('')}</div></details>` : ''}
+      <div class="rb"><label>2026 리뷰 (2학기 위주)<textarea data-r="${r.k}.r" maxlength="2000" placeholder="◾2학기에 한 일과 결과, 좋았던 점과 아쉬운 점">${esc(B.rows[r.k].r)}</textarea></label><label>2027 빌드업<textarea data-r="${r.k}.b" maxlength="2000" placeholder="◾내년에 이어 가거나 바꿀 점, 예정된 일">${esc(B.rows[r.k].b)}</textarea></label></div>
       <div class="aid" data-raid="${r.k}"><button type="button" class="btn small ai q" data-m="questions"><i aria-hidden="true">✦</i>AI에게 질문 받기</button><button type="button" class="btn small ai d" data-m="draft" data-w="r"><i aria-hidden="true">✦</i>리뷰 문장 제안</button><button type="button" class="btn small ai b" data-m="draft" data-w="b"><i aria-hidden="true">✦</i>빌드업 문장 제안</button><div class="out" aria-live="polite"></div></div></div>`;
     const gRows = RW.filter(r => r.grp === 'grade'), dRows = RW.filter(r => r.grp === 'duty');
     const formH = (gRows.length ? `<section class="form"><h2>${gh}학년 교육과정 운영 성찰하기</h2><p class="sub">동학년 선생님들과 나눈 이야기를 바탕으로 영역마다 올해 리뷰와 2027 빌드업을 적어 주세요. 건의·협의 사항은 아래 칸에 적습니다.</p>${gRows.map(rowH).join('')}</section>` : '') +

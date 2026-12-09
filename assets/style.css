@@ -125,3 +125,4 @@ table.book thead th{background:#eef1f8;text-align:center}table.book tbody th{wid
 ul.notes{padding-left:1.1em;font-size:14.5px;line-height:1.7}ul.notes b{font-weight:400;color:#4a5a86}
 @media print{.sheet{break-before:page}.sheet:first-of-type{break-before:auto}}
 .rb textarea{color:var(--ink)}table.book{table-layout:fixed}ul.notes{list-style:none;padding-left:0}
+.pj li b.e{background:#ffd9a6;color:#6b3d00}.pj small{color:var(--soft)}

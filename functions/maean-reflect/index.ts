@@ -24,12 +24,14 @@ async function getKey() {
 }
 
 type Doc = { d: string; m: string; t: string; w: string[] };
-type Ev = { d: string; t: string; w: string[] };
+type Ev = { d: string; t: string; w: string[]; src?: string };
 // 이름은 넣지 않습니다.
 function record(R: any) {
   const p = R.person, docs: Doc[] = R.docs || [], mon: Record<string, number[]> = {}, w: Record<string, number> = {};
   docs.forEach((d) => { const m = String(+d.d.slice(5, 7)); (mon[m] ||= [0, 0])[d.m === "P" ? 0 : 1]++; d.w.forEach((k) => w[k] = (w[k] || 0) + 1); });
-  const since = p?.since || "", evs: Ev[] = R.events || [];
+  const since = p?.since || "", all: Ev[] = R.events || [], evs = all.filter((e) => !e.src), gh = p ? +((String(p.role).match(/(\d)학년부장/) || [])[1] || 0) : 0;
+  const dl = p ? all.filter((e) => e.src && (e.w.includes("p:" + p.id) || (gh && e.w.some((t) => t === "g" + gh || t.startsWith("c" + gh + "-"))))) : [], dc: Record<string, string[]> = {};
+  dl.forEach((e) => (dc[e.t] ||= []).push(e.d.slice(5)));
   const mine = p ? evs.filter((e) => e.d >= since && e.w.some((t) => t !== "all" && p.tags.includes(t))) : [];
   return [
     p ? `역할: ${p.role} / 부서: ${p.dept}\n맡은 업무: ${p.duties.join(", ")}${p.note ? "\n참고: " + p.note : ""}` : "명단에 없는 교직원(학교 전체 일정만 있음)",
@@ -39,6 +41,7 @@ function record(R: any) {
     p?.stats?.lessons?.length ? `공개수업: ${p.stats.lessons.map((l: any) => `${l.d} ${l.c} ${l.s}`).join(" / ")}` : "",
     p?.promises?.length ? `7월 성찰 때 적은 2학기 계획 또는 건의: ${p.promises.join(" / ")}` : "",
     mine.length ? `함께한 일정: ${mine.map((e) => `${e.d.slice(5)} ${e.t}`).join(" / ")}` : "",
+    Object.keys(dc).length ? `교육활동 안내에 실린 ${gh ? "학년과 담당" : "담당"} 일(날짜): ${Object.entries(dc).map(([t, d]) => `${t} ${d.length > 3 ? d[0] + "~" + d[d.length - 1] + " " + d.length + "일" : d.join(",")}`).join(" / ")}` : "",
     `학교 전체 일정: ${evs.filter((e) => e.w.includes("all")).map((e) => `${e.d.slice(5)} ${e.t}`).join(" / ")}`,
     docs.some((d) => d.t && d.m === "P") ? `기안한 문서 제목: ${docs.filter((d) => d.t && d.m === "P").slice(0, 160).map((d) => `${d.d.slice(5)} ${d.t}`).join(" / ")}` : "",
     docs.some((d) => d.t && d.m === "R") ? `담당자로 받은 공문 제목 일부: ${docs.filter((d) => d.t && d.m === "R").slice(-80).map((d) => `${d.d.slice(5)} ${d.t}`).join(" / ")}` : "",
@@ -91,11 +94,11 @@ Deno.serve(async (req) => {
     }
     if (b.area === "review" || b.area === "build") { // 성찰 양식의 리뷰·빌드업 칸
       const rv = b.area === "review", where = b.kind === "grade" ? `학년 교육과정 운영 성찰의 '${str(b.row, 40)}' 영역` : `분장 업무 '${str(b.row, 60)}'`;
-      const now = `칸: ${where}의 ${rv ? "2026 리뷰" : "2027 빌드업"}\n세부 업무나 쓸거리: ${str(b.sub, 300) || "없음"}\n${b.kind === "grade" ? "올해 학년 일정" : "올해 기안한 사업"}: ${list(b.items) || "없음"}\n지금까지 쓴 리뷰: ${str(b.review, 1500) || "없음"}\n지금까지 쓴 빌드업: ${str(b.build, 1500) || "없음"}`;
+      const now = `칸: ${where}의 ${rv ? "2026 리뷰(2학기 위주)" : "2027 빌드업"}\n세부 업무나 쓸거리: ${str(b.sub, 300) || "없음"}\n${b.kind === "grade" ? "올해 학년 일정" : "올해 기안한 사업"}: ${list(b.items) || "없음"}\n지금까지 쓴 리뷰: ${str(b.review, 1500) || "없음"}\n지금까지 쓴 빌드업: ${str(b.build, 1500) || "없음"}`;
       const STYLE = "학교 성찰 자료에 그대로 붙일 개조식 문장이야. 한 후보는 한 줄, 25~70자로 쓰고 앞에 기호는 붙이지 마. 사업이나 행사의 실제 이름을 넣어 무엇을 어떻게 했는지 드러내. '~함', '~됨', '~실시', '~운영', '~예정', '~필요'처럼 명사형이나 '~함'으로 끝내. 기록에 없는 수치, 성과, 까닭은 지어내지 말고, 평가가 필요한 자리는 사용자가 고쳐 쓸 수 있게 담백하게 써. 이미 쓴 내용과 겹치지 않게 하고, 후보끼리도 초점이 달라야 해.";
       const task = b.mode === "questions"
         ? `사용자가 이 칸을 쓰기 쉽도록 생각을 여는 질문 3개를 만들어. 위 사업이나 일정 이름을 넣고, 40자 안팎으로 써.`
-        : rv ? `${STYLE}\n'2026 리뷰' 칸 후보 4개를 만들어. 올해 실제로 한 일과 그 결과를 쓴다. 예시:\n기초학력 미도달 학생 대상 토닥토닥학습지원단 운영 지원\n맞춤형 학업성취도 자율평가 및 기초학력 진단검사 실시\n월 1회 성찰 활동지, 학급 소식지 등을 활용하여 가정과 소통 창구 마련\n과학의 날 행사를 반려식물 기르기와 연계하여 장기 프로젝트로 운영함`
+        : rv ? `${STYLE}\n'2026 리뷰' 칸 후보 4개를 만들어. 2학기(8월 말~12월)에 실제로 한 일과 그 결과를 중심으로 쓴다. 1학기 일은 2학기와 이어지는 경우에만 쓴다. 예시:\n기초학력 미도달 학생 대상 토닥토닥학습지원단 운영 지원\n맞춤형 학업성취도 자율평가 및 기초학력 진단검사 실시\n월 1회 성찰 활동지, 학급 소식지 등을 활용하여 가정과 소통 창구 마련\n과학의 날 행사를 반려식물 기르기와 연계하여 장기 프로젝트로 운영함`
         : `${STYLE}\n'2027 빌드업' 칸 후보 4개를 만들어. 리뷰에 쓴 내용과 이어지게, 내년에 이어 가거나 바꾸거나 새로 할 일을 구체적으로 쓴다. 예시:\n과정중심평가 비중을 최소화하고, 서·논술형 평가 비중을 확대함\n월별 계획을 수립하여 가르치고 배울 내용으로 평가 문항을 구성함\n2학기 서·논술형 평가 컨설팅 운영 예정\n현장체험학습을 2027학년도 탐구 단원 편성과 연계하여 실시`;
       const n = b.mode === "questions" ? 3 : 4;
       const out = await gemini(`${sys}\n\n${task}`, user(now), { type: "ARRAY", items: { type: "STRING" }, minItems: n, maxItems: n });
