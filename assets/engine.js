@@ -45,7 +45,7 @@
     catch (e) { return new TextDecoder('euc-kr').decode(buf); }
   }
   const themesOf = t => THEMES.filter(x => x[1].test(t)).map(x => x[0]).slice(0, 3);
-  const clean = t => t.replace(/^\s*(\[[^\]]*\]|\([^)]*수정[^)]*\))\s*/g, '').replace(/^20\d\d(학년도|년도|년)?\.?\s*/, '').replace(/\s+/g, ' ').trim();
+  const clean = t => t.replace(/^\s*(\[[^\]]*\]|\([^)]*수정[^)]*\))\s*/g, '').replace(/^(?!20\d\d\S*\s*[~∼\-–]\s*\d)20\d\d(학년도|년도|년)?\.?\s*/, '').replace(/\s+/g, ' ').trim();
 
   /* people: [{id,name,grp}] → 문서 한 건을 {k,d,m,p,i,t,w,a}로 줄입니다.
      k 고유키, d 날짜, m 생산(P)/접수(R), p 담당자 id(''=명단 밖, '?이름'=동명이인 미확정), i 접수한 교무행정사 id, t 제목(공개 가능한 생산 문서만), w 주제 */

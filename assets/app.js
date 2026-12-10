@@ -41,7 +41,7 @@
     };
   }
   async function open(id) { R = await API.call('mr_recap', { code, pid: id }); R.daily = R.events.filter(e => e.src); R.events = R.events.filter(e => !e.src); me = R.person; S = Engine.summarize(R.docs); if (location.hash === '#me') route(); else location.hash = 'me'; }
-  const office = () => me && me.grp === '행정실', team = () => me && ['행정실', '늘봄실'].includes(me.grp), title = () => !me ? `${esc(guest)} 선생님` : team() ? (me.grp === '늘봄실' ? '늘봄실 선생님들' : '행정실') : `${esc(me.name)} 선생님`;
+  const office = () => me && me.grp === '행정실', team = () => me && ['행정실', '늘봄실'].includes(me.grp), title = () => !me ? `${esc(guest)} 선생님` : team() ? (me.grp === '늘봄실' ? '늘봄실 선생님들' : '행정실') : `${esc(me.name)} ${esc(me.call || '선생님')}`;
   const bar = (st = 1) => `<nav class="topbar"><span class="who"><b>${title()}</b>${me && !team() ? ` <span class="dep">${esc(me.dept)}</span>` : ''}</span><span class="steps">${[['me', '1 한 해 보기'], ['write', '2 생각 남기기']].map(([h, t], i) => i + 1 === st ? `<b aria-current="step">${t}</b>` : `<a href="#${h}">${st === 3 ? '✓ ' + t.slice(2) : t}</a>`).join('')}</span><button class="link" data-exit>이름 다시 입력</button></nav>`;
   document.addEventListener('click', e => { if (e.target.closest('[data-exit]')) location.hash = ''; });
 
