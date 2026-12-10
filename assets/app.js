@@ -59,6 +59,7 @@
   const dailyOf = f => (R.daily || []).filter(f), myDaily = () => me ? dailyOf(e => e.w.includes('p:' + me.id)) : [], gradeDaily = g => dailyOf(e => e.w.some(t => t === 'g' + g || t.startsWith('c' + g + '-')));
   const dAgg = (l, g) => Engine.projects(l.map(e => ({ d: e.d, t: e.t, m: 'E', w: e.w }))).map(p => { const cs = new Set(); p.items.forEach(x => x.w.forEach(t => g && t.startsWith('c' + g + '-') && cs.add(t.slice(1)))); return { ...p, days: new Set(p.items.map(x => x.d)).size, cls: [...cs].sort() }; }).sort((a, b) => b.days - a.days || (a.from < b.from ? -1 : 1));
   const dRow = p => `<details class="pj"><summary><span class="nm">${esc(p.name)}</span><span class="pd">${rng(p.from, p.to)}</span><span class="pn">${p.days}일${p.cls.length ? `, ${p.cls.length}개 반` : ''}</span></summary><ul>${p.items.map(x => `<li><time>${md1(x.d)}</time><b class="e">안내</b>${esc(x.t)}${x.w.filter(t => /^c\d-/.test(t)).length ? ` <small>(${x.w.filter(t => /^c\d-/.test(t)).map(t => t.slice(1)).join(', ')})</small>` : ''}</li>`).join('')}</ul></details>`;
+  const noun = x => String(x).trim().replace(/[.。]+$/, '').replace(/([가-힣A-Za-z0-9)])\s*(?:함|임|됨)$/, '$1');
   const ai = (mode, x) => API.ai({ mode, code, pid: me ? me.id : null, ...x });
 
   const mine = e => me && e.d >= (me.since || '') && e.w.some(t => t !== 'all' && me.tags.includes(t));
@@ -171,7 +172,7 @@
     const area = t => /건강검진|신체발달|구강|소변|정서행동|심폐소생/.test(t) ? 'g.life' : /생활수영|IB|UOI|탐구|협의회|수업|평가|교육과정|전학공|동아리|도서관|독서|진단|교과|창체|자율시간|헌법교육|에너지교육|경제교실|연계교육|SW|코딩|시수/.test(t) ? 'g.cur' : /체험|체육대회|버스킹|작가|만남|축제|행사|의 날|캠프|수학여행|야영|수련|나들이|견학|공연|대회|시장|장터|입학식|졸업|방학식|발표회|전시|공모전|플로깅|탐험|관람/.test(t) ? 'g.ev' : /예방|성교육|흡연|학교폭력|마약|도박|생명존중|자살|안전|상담|생활|인성|평화|관계|감수성|규칙|급식|위생/.test(t) ? 'g.life' : 'g.cur';
     const gAll = gh ? uniq([...R.events.filter(e => e.w.some(t => t === 'g' + gh || t.startsWith('c' + gh + '-'))).map(e => e.t.replace(/\(.*\)/g, '').trim()), ...dAgg(gradeDaily(gh), gh).map(p => p.name)]) : [];
     if (gh) [['g.cur', '교육과정 운영', 'IB 탐구 단원, 교과와 창체, 평가(서·논술형), 학교자율시간'], ['g.ev', '행사', '체험학습, 학년 행사, 학교 행사 참여'], ['g.life', '생활지도', '생활 습관, 교우 관계, 안전, 가정과의 소통']].forEach(([k, a, sub]) => RW.push({ k, a, sub, grp: 'grade', chips: gAll.filter(t => area(t) === k), other: gAll.filter(t => area(t) !== k) }));
-    if (me && !office()) {
+    if (me && !office() && !gh) {   // 학년부장은 학년 성찰만 씀
       if (me.grp === '늘봄실') [['d.after', '방과후 프로그램'], ['d.care', '돌봄 프로그램']].forEach(([k, a]) => RW.push({ k, a, sub: '', grp: 'duty', chips: pjs.filter(p => (k === 'd.care') === /돌봄/.test(p.name)).map(p => p.name) }));
       else { const du = me.duties.filter(d => !/부장$|^학년|학년 IB$/.test(d)), head = gh ? '' : du[0] || me.role, sub = gh ? du : du.slice(1);
         if (head || sub.length) RW.push({ k: 'd.main', a: head || '맡은 업무', sub: sub.join(', '), grp: 'duty', chips: [...pjs.map(p => p.name), ...dAgg(myDaily()).map(p => p.name)] }); }
@@ -199,7 +200,7 @@
       bs.forEach(x => x.disabled = true); out.innerHTML = '<p class="sub">생각하고 있습니다.</p>';
       try {
         const l = await ai(b.dataset.m, { area: k, picks: part.items, how: k === 'change' ? B.change.how : [], text: t.value }), q = b.dataset.m === 'questions';
-        out.innerHTML = q ? `<ul class="qs">${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="sub">누르면 글에 들어갑니다. 내 말로 고쳐 쓰세요.</p>${l.map(x => `<button type="button" class="sug">${esc(x)}</button>`).join('')}`;
+        out.innerHTML = q ? `<ul class="qs">${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="sub">누르면 글에 들어갑니다. 내 말로 고쳐 쓰세요.</p>${l.map(x => `<button type="button" class="sug">${esc(noun(x))}</button>`).join('')}`;
         $$('.sug', out).forEach(x => x.onclick = () => { t.value = (t.value.replace(/◾\s*$/, '').trimEnd() ? t.value.replace(/◾\s*$/, '').trimEnd() + '\n' : '') + '◾' + x.textContent.replace(/^[-•·◾▪■\s]+/, ''); set(t.dataset.t, t.value); x.remove(); t.focus(); });
       } catch (e) { out.innerHTML = `<p class="err">${esc(e.message)}</p>`; } bs.forEach(x => x.disabled = false);
     });
@@ -215,7 +216,7 @@
       bs.forEach(x => x.disabled = true); out.innerHTML = '<p class="sub">생각하고 있습니다.</p>';
       try {
         const l = await ai(b.dataset.m, { area: want === 'b' ? 'build' : 'review', row: row.a, sub: row.sub, kind: row.grp, items: uniq(row.chips).slice(0, 30), review: B.rows[k].r, build: B.rows[k].b, text: t.value }), q = b.dataset.m === 'questions';
-        out.innerHTML = q ? `<ul class="qs">${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="sub">누르면 ${want === 'b' ? '빌드업' : '리뷰'} 칸에 들어갑니다. 내 말로 고쳐 쓰세요.</p>${l.map(x => `<button type="button" class="sug">${esc(x)}</button>`).join('')}`;
+        out.innerHTML = q ? `<ul class="qs">${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="sub">누르면 ${want === 'b' ? '빌드업' : '리뷰'} 칸에 들어갑니다. 내 말로 고쳐 쓰세요.</p>${l.map(x => `<button type="button" class="sug">${esc(noun(x))}</button>`).join('')}`;
         $$('.sug', out).forEach(x => x.onclick = () => { put(t, x.textContent); x.remove(); t.focus(); });
       } catch (e) { out.innerHTML = `<p class="err">${esc(e.message)}</p>`; } bs.forEach(x => x.disabled = false);
     });
