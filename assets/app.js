@@ -190,7 +190,7 @@
       ${formH}${me && me.promises.length ? `<section><h2>${office() ? '7월의 부탁, 어떻게 되었나요?' : '7월에 했던 약속, 어떻게 되었나요?'}</h2><p class="sub">${office() ? '7월 협의회에서 선생님들이 행정실에 부탁한 일입니다.' : '1학기 성찰 때 우리 학년과 부서가 적은 2학기 계획입니다.'}</p>${me.promises.map(p => `<div class="prom"><p>${esc(p)}</p><div class="chips" data-p="${esc(p)}">${['해냈어요', '하는 중', '내년으로'].map(x => `<button type="button" class="chip" aria-pressed="${B.promises[p] === x}">${x}</button>`).join('')}</div></div>`).join('')}</section>` : ''}
       <section><h2>내년을 위해 함께 이야기하고 싶은 것</h2><p class="sub">적어 주신 내용으로 12월 23일 협의회의 이야깃거리를 만듭니다.</p>${ta('idea', B.idea, '◾예: 전 교직원이 함께 지키는 생활교육 약속', '함께 이야기하고 싶은 것')}${aid('idea')}</section>
       <section><h2>${gh ? `${gh}학년 건의·협의 사항` : dHead() ? `${esc(me.dept)} 건의·협의 사항` : '건의하거나 협의할 일'}</h2><p class="sub">시설, 예산, 부서 협조처럼 바로 전하고 싶은 내용을 적어 주세요.</p>${ta('ask', B.ask, '◾예: 2층 복도 방충망 설치 요청', '건의·협의 사항')}</section>
-      <section><h2>올해를 한 단어로 남긴다면?</h2><input class="txt" data-t="word" maxlength="20" aria-label="올해의 한 단어" value="${esc(B.word)}"></section></div>
+      <section><h2>올해를 한 단어 또는 한 문장으로 남긴다면?</h2><input class="txt" data-t="word" maxlength="200" aria-label="올해를 한 단어 또는 한 문장으로" value="${esc(B.word)}"></section></div>
       <div class="sendbar"><div class="in"><p id="stat" role="status">${sent ? '이미 제출했습니다. 고쳐서 다시 제출할 수 있습니다.' : '쓰던 내용은 이 기기에 저장됩니다.'}</p><button class="btn" id="send" ${R.open ? '' : 'disabled'}>${sent ? '다시 제출하기' : '제출하기'}</button></div></div>`;
     scrollTo(0, 0); const stat = $('#stat'), past = R.deadline && new Date(Date.now() + 324e5).toISOString().slice(0, 10) > R.deadline; if (!R.open) stat.textContent = '제출 기간이 끝났습니다.'; else if (past) stat.textContent = '마감일이 지났습니다. 지금 제출하면 23일 협의회에 반영되지 못할 수 있습니다.'; else if (R.deadline) stat.textContent += ` ${kdate(R.deadline)}까지 제출해 주세요.`;
     const save = () => store.set('draft.' + key, JSON.stringify(B)), set = (k, v) => { const i = k.indexOf('.'); if (i < 0) B[k] = v; else B[k.slice(0, i)][k.slice(i + 1)] = v; save(); };
@@ -242,7 +242,7 @@
     };
   }
   function thanks(w) {
-    app.innerHTML = bar(3) + `<div class="thanks"><div class="in"><h1>${w ? `‘${esc(w)}’,<br>그런 한 해였군요.` : '잘 받았습니다.'}</h1><p>제출했습니다. 남겨 주신 생각은 2027학년도 교육계획을 준비하는 데 쓰겠습니다. 올 한 해 정말 애쓰셨습니다.</p><p>12월 23일(수) 14시, 도서관에서 만나요.</p><button class="btn" id="ed">내 답 고치기</button> <button class="link" data-exit>처음으로</button></div></div>`; scrollTo(0, 0);
+    app.innerHTML = bar(3) + `<div class="thanks"><div class="in">${w ? (w.length > 14 ? `<h1 class="long">‘${esc(w)}’</h1><p class="lead">그런 한 해였군요.</p>` : `<h1>‘${esc(w)}’,<br>그런 한 해였군요.</h1>`) : '<h1>잘 받았습니다.</h1>'}<p>제출했습니다. 남겨 주신 생각은 2027학년도 교육계획을 준비하는 데 쓰겠습니다. 올 한 해 정말 애쓰셨습니다.</p><p>12월 23일(수) 14시, 도서관에서 만나요.</p><button class="btn" id="ed">내 답 고치기</button> <button class="link" data-exit>처음으로</button></div></div>`; scrollTo(0, 0);
     $('#ed').onclick = write;
   }
 const route = () => { tip.hidden = true; const h = location.hash; h === '#admin' ? Admin.start(app) : R && h === '#me' ? story() : R && h === '#write' ? write() : gate(); };
