@@ -195,3 +195,29 @@ end $$;
 notify pgrst, 'reload schema';
 commit;
 select '설치가 끝났습니다.' as 결과;
+
+-- 학년부장은 같은 학년 담임의 '학년 한마디'를, 업무부장은 같은 부서 선생님의 업무 성찰을 봅니다 (각자 마지막으로 낸 응답)
+create or replace function public.mr_peers(code text, pid text) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare m jsonb; g text;
+begin
+  perform maean_review.need(code, 'teacher');
+  select data into m from maean_review.people where id = pid;
+  if m is null then return '{}'; end if;
+  g := substring(m->>'role' from '(\d)학년부장');
+  if g is not null then
+    return jsonb_build_object('grade', g, 'notes', coalesce((select jsonb_agg(jsonb_build_object('name', x.name, 'cls', x.cls, 'text', x.t, 'day', x.day) order by x.cls)
+      from (select distinct on (o.id) o.data->>'name' name, (select t from jsonb_array_elements_text(o.data->'tags') t where t like 'c%-%' limit 1) cls, r.body->>'gnote' t, r.day
+            from maean_review.people o join maean_review.responses r on r.person = o.id
+            where o.id <> pid and exists (select 1 from jsonb_array_elements_text(o.data->'tags') t where t like 'c' || g || '-%')
+            order by o.id, r.day desc) x where coalesce(x.t, '') <> ''), '[]'));
+  elsif m->>'role' ~ '부장' then
+    return jsonb_build_object('dept', m->>'dept', 'members', coalesce((select jsonb_agg(jsonb_build_object('name', o.data->>'name', 'duty', o.data->'duties'->>0, 'role', o.data->>'role',
+        'rows', (select coalesce(jsonb_agg(v), '[]') from jsonb_each(coalesce(r.body->'rows', '{}')) e(k, v) where e.k not like 'g.%' and (coalesce(v->>'r','') <> '' or coalesce(v->>'b','') <> '')),
+        'ask', r.body->>'ask', 'idea', r.body->>'idea', 'day', r.day) order by o.id)
+      from maean_review.people o left join lateral (select body, day from maean_review.responses x where x.person = o.id order by day desc limit 1) r on true
+      where o.id <> pid and o.data->>'dept' = m->>'dept' and coalesce((o.data->>'optional')::boolean, false) = false), '[]'));
+  end if;
+  return '{}';
+end $$;
+revoke all on function public.mr_peers(text, text) from public;
+grant execute on function public.mr_peers(text, text) to anon, authenticated;

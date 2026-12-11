@@ -128,3 +128,6 @@ ul.notes{padding-left:1.1em;font-size:14.5px;line-height:1.7}ul.notes b{font-wei
 .pj li b.e{background:#ffd9a6;color:#6b3d00}.pj small{color:var(--soft)}
 .pjo{margin-top:8px;font-size:14px}.pjo>summary{color:var(--soft)}
 .sub b.em{color:#26336b;font-weight:700;background:linear-gradient(transparent 60%,#ffe08a 60%)}
+.peers{margin:10px 0 4px}.peer{background:#eef4ff;border-radius:14px;padding:10px 16px}.peer>summary{font-weight:700;color:#2f5ea8;cursor:pointer}.peer>summary span{font-weight:400;color:var(--soft);margin-left:8px}
+.peer ul{list-style:none;padding:0;margin:10px 0 4px}.peer li{padding:8px 0;border-top:1px solid #d6e2f7}.peer li b{color:#26336b}.peer .mem{border-top:1px solid #d6e2f7}.peer .pr{margin:6px 0 10px 18px}.peer h4{margin:6px 0 2px;font-size:15px;color:#26336b}.peer .k{margin:4px 0 0;font-size:13px;color:#3d80e0;font-weight:700}
+.peer .mem.none{padding:10px 0 10px 18px;color:var(--soft)}.peer .mem.none b{color:#6b7591;font-weight:400}
