@@ -94,15 +94,17 @@
     for (let i = 0; i < 8; i++) { const n = k.replace(TAIL, '').trim(); if (n === k || n.length < 2) break; k = n; }
     return k.replace(/[·,\-–]+$/, '').trim();
   }
-  const bi = s => { s = s.replace(/\s/g, ''); const o = new Set(); for (let i = 0; i < s.length - 1; i++) o.add(s.slice(i, i + 2)); return o; };
+  const BI = new Map(), bi = s => BI.get(s) || (BI.size > 20000 && BI.clear(), BI.set(s, bi0(s)), BI.get(s)), bi0 = s => { s = s.replace(/\s/g, ''); const o = new Set(); for (let i = 0; i < s.length - 1; i++) o.add(s.slice(i, i + 2)); return o; };
   const sim = (a, b) => { if (!a || !b) return 0; if (a === b) return 1; const A = a.replace(/\s/g, ''), B = b.replace(/\s/g, ''); if (Math.min(A.length, B.length) >= 4 && (A.includes(B) || B.includes(A))) return .9; const x = bi(a), y = bi(b); let n = 0; x.forEach(v => y.has(v) && n++); return n / Math.max(1, Math.min(x.size, y.size)) * (2 * n / (x.size + y.size + 1e-9) > .35 ? 1 : .6); };
   const STAGE = [['계획', /계획/], ['실시', /실시|운영|개최|시행/], ['결과', /결과|보고/], ['예산', /구입|품의|집행|지급|운영비|예산|요구/], ['신청', /신청|참가|공모|수요조사/]];
   function projects(docs) {
-    const C = [];
+    // 같은 두 글자 조각이 하나도 없는 묶음은 닮음 점수가 0이므로, 조각을 함께 가진 묶음끼리만 비교합니다 (결과는 같고 훨씬 빠름)
+    const C = [], idx = new Map(), add = (c, k) => bi(k).forEach(g => { let l = idx.get(g); if (!l) idx.set(g, l = new Set()); l.add(c); });
     docs.filter(x => x.t).slice().sort((a, b) => a.d < b.d ? -1 : 1).forEach(x => {
-      const k = pkey(x.t) || x.t; let best = null, bs = 0;
-      C.forEach(c => { const v = Math.max(...c.keys.slice(-6).map(q => sim(q, k))); if (v > bs) { bs = v; best = c; } });
-      if (best && bs >= .62) { best.items.push(x); best.keys.push(k); } else C.push({ keys: [k], items: [x] });
+      const k = pkey(x.t) || x.t; let best = null, bs = 0; const cand = new Set();
+      bi(k).forEach(g => (idx.get(g) || []).forEach(c => cand.add(c)));
+      cand.forEach(c => { const v = Math.max(...c.keys.slice(-6).map(q => sim(q, k))); if (v > bs || (v === bs && v > 0 && c.i < best.i)) { bs = v; best = c; } });
+      if (best && bs >= .62) { best.items.push(x); best.keys.push(k); add(best, k); } else { const c = { i: C.length, keys: [k], items: [x] }; C.push(c); add(c, k); }
     });
     return C.map(c => {
       const cnt = {}; c.keys.forEach(k => cnt[k] = (cnt[k] || 0) + 1);
