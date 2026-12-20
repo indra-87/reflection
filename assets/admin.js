@@ -86,7 +86,7 @@
       finally { box.remove(); }
     });
     $('#hwp').onclick = e => busy(e.target, async () => {
-      await load(new URL('assets/vendor/jszip.min.js', location.href).href); await load(new URL('assets/hwpx.js', location.href).href);
+      await load(new URL('assets/vendor/jszip.min.js', location.href).href); await load(new URL('assets/hwpx.js?v=' + ((document.querySelector('script[src*="admin.js"]') || {}).src || '').split('v=')[1], location.href).href);
       const tpl = await (await fetch('assets/form.hwpx', { cache: 'no-store' })).arrayBuffer(), blob = await Hwpx.build(tpl, HD);
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '2학기_학교교육과정_성찰_자료.hwpx'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     });
