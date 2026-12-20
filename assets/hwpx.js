@@ -34,19 +34,24 @@
     const xml = await zip.file('Contents/section0.xml').async('string');
     const doc = new root.DOMParser().parseFromString(xml, 'application/xml');
     const sec = doc.documentElement, P = kids(sec, 'p');
-    if (P.length < 6) throw new Error('한글 양식의 모양이 예상과 다릅니다.');
-    const [gTitle, gRect, gTable, dTitle, dRect, dTable] = P;
+    // 양식에서 제목 문단과 표 문단을 찾음 (제목 아래 꾸밈 도형이 있으면 함께 복사)
+    const hasTbl = p => desc(p, 'tbl').length > 0, isTitle = p => !hasTbl(p) && /성찰하기/.test(desc(p, 't').map(t => t.textContent).join(''));
+    const titles = P.filter(isTitle), tables = P.filter(hasTbl);
+    if (titles.length < 2 || tables.length < 2) throw new Error('한글 양식의 모양이 예상과 다릅니다.');
+    const [gTitle, dTitle] = titles, [gTable, dTable] = tables;
+    const between = (a, b) => P.slice(P.indexOf(a) + 1, P.indexOf(b)).filter(p => desc(p, 'rect').length || desc(p, 'line').length);
+    const gDeco = between(gTitle, gTable), dDeco = between(dTitle, dTable);
     let nextId = 1900000000;
     const fresh = p => { desc(p, 'tbl').concat(desc(p, 'rect')).forEach(o => { o.setAttribute('id', String(nextId)); o.setAttribute('zOrder', String(nextId++ - 1900000000)); }); return p; };
     const out = [];
     const title = (text, isFirst) => {
-      const p = (isFirst ? gTitle : dTitle).cloneNode(true);
+      const p = (isFirst ? gTitle : dTitle).cloneNode(true);   // 첫 제목 문단에는 쪽 설정(secPr)이 들어 있음
       p.setAttribute('pageBreak', isFirst ? '0' : '1'); setText(p, text); return p;
     };
 
     // 학년: 교육과정 운영, 행사, 생활지도, 건의·협의
     data.grades.forEach((g, i) => {
-      out.push(title(`2학기 ${g.g}학년 교육과정 운영 성찰하기`, i === 0), fresh(gRect.cloneNode(true)));
+      out.push(title(`2학기 ${g.g}학년 교육과정 운영 성찰하기`, i === 0), ...gDeco.map(x => fresh(x.cloneNode(true))));
       const p = fresh(gTable.cloneNode(true)), tr = kids(desc(p, 'tbl')[0], 'tr');
       ['cur', 'ev', 'life'].forEach((k, j) => { const c = cells(tr[j + 1]); fillCell(c[1], (g.rows[k] || {}).r); fillCell(c[2], (g.rows[k] || {}).b); });
       fillCell(cells(tr[4])[1], g.ask);
@@ -55,7 +60,7 @@
 
     // 부서: 업무 줄 수에 맞춰 표를 늘리고 줄임
     data.depts.forEach((d, i) => {
-      out.push(title(`2학기 ${d.name} 운영 성찰하기`, !data.grades.length && i === 0), fresh(dRect.cloneNode(true)));
+      out.push(title(`2학기 ${d.name} 운영 성찰하기`, !data.grades.length && i === 0), ...dDeco.map(x => fresh(x.cloneNode(true))));
       const p = fresh(dTable.cloneNode(true)), tbl = desc(p, 'tbl')[0], tr = kids(tbl, 'tr');
       const head = tr[0], firstRow = tr[1], alt = [tr[2], tr[3]], last = tr[tr.length - 1];
       tr.slice(1, -1).forEach(r => tbl.removeChild(r));
