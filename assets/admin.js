@@ -57,23 +57,39 @@
     const by = id => A.responses.filter(r => r.person === id).slice(-1)[0], lines = t => esc(t || '').replace(/\n/g, '<br>'), cell = t => t ? lines(t) : '<span class="muted noprint">비어 있음</span>';
     const tbl = (head, rows) => `<table class="book"><thead><tr><th>${head}</th><th>2026 리뷰 (2학기 위주)</th><th>2027 빌드업</th></tr></thead><tbody>${rows}</tbody></table>`;
     const askRow = t => t ? `<tr><th>건의·협의 사항</th><td colspan="2">${lines(t)}</td></tr>` : '';
-    let h = `<div class="row noprint"><button class="btn small" id="pr">인쇄하기</button><span class="muted">제출된 응답으로 1학기 성찰 양식과 같은 꼴을 만듭니다. 한 사람이 여러 번 냈으면 마지막 것을 씁니다.</span></div>`;
+    let h = `<div class="row noprint"><button class="btn small" id="pr">인쇄하기</button><button class="btn small" id="pdf">PDF 내려받기</button><button class="btn small" id="hwp">한글 파일 내려받기</button><span class="muted">제출된 응답으로 1학기 성찰 양식과 같은 꼴을 만듭니다. 한 사람이 여러 번 냈으면 마지막 것을 씁니다.</span></div>`;
+    const HD = { grades: [], depts: [] };   // 한글 양식에 채울 자료
     for (let g = 1; g <= 6; g++) {
       const head = A.people.find(p => new RegExp(g + '학년부장').test(p.role)), r = head && by(head.id), b = r ? r.body : {}, R = b.rows || {};
+      HD.grades.push({ g, rows: { cur: R['g.cur'] || {}, ev: R['g.ev'] || {}, life: R['g.life'] || {} }, ask: b.ask || '' });
       const notes = A.responses.filter(x => x.body.gnote && ((P(x.person) || {}).tags || []).some(t => t.startsWith('c' + g + '-'))).map(x => `${lines(x.body.gnote)} <span class="muted">[${esc(((P(x.person) || {}).tags || []).find(t => /^c\d-\d$/.test(t)).slice(1))}]</span>`);
       h += `<section class="sheet"><h2>2026학년도 ${g}학년 교육과정 운영 성찰하기</h2>${head ? `<p class="muted noprint">학년부장 ${esc(head.name)}${r ? '' : ', 아직 제출 전'}</p>` : ''}${tbl('영역', [['g.cur', '교육과정 운영'], ['g.ev', '행사'], ['g.life', '생활지도']].map(([k, a]) => `<tr><th>${a}</th><td>${cell((R[k] || {}).r)}</td><td>${cell((R[k] || {}).b)}</td></tr>`).join('') + askRow(b.ask))}${notes.length ? `<h3>학년 선생님들의 한마디</h3><ul class="notes">${notes.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}</section>`;
     }
     const DO = ['교무기획부', '교육연구부', 'IB교육부', '진로인성부', '창의융합교육부', '체육건강부', '자치교육부', '학년교육과정부', '늘봄실', '유치원', '교육행정지원', '관리'], ds = [...new Set([...DO, ...A.people.map(p => p.dept)])].filter(d => d && d !== '행정실' && d !== '돌봄·방과후');
     ds.forEach(d => {
       const mem = A.people.filter(p => p.dept === d && !p.optional); if (!mem.length) return;
-      const lead = mem.find(p => /부장/.test(p.role) && !/학년부장/.test(p.role)), rows = [], miss = [];
-      mem.forEach(p => { const r = by(p.id); if (!r) return miss.push(p.name); Object.entries(r.body.rows || {}).filter(([k, x]) => !k.startsWith('g.') && (x.r || x.b)).forEach(([k, x]) => rows.push(`<tr><th>${esc(x.a)}</th><td>${cell(x.r)}</td><td>${cell(x.b)}</td></tr>`)); });
+      const lead = mem.find(p => /부장/.test(p.role) && !/학년부장/.test(p.role)), rows = [], miss = [], hrows = [];
+      mem.forEach(p => { const r = by(p.id); if (!r) { if (!/학년부장/.test(p.role)) hrows.push({ a: p.grp === '늘봄실' ? '늘봄실' : (p.duties || [])[0] || p.role, r: '', b: '' }); return miss.push(p.name); } Object.entries(r.body.rows || {}).filter(([k, x]) => !k.startsWith('g.') && (x.r || x.b)).forEach(([k, x]) => hrows.push({ a: x.a, r: x.r || '', b: x.b || '' })); Object.entries(r.body.rows || {}).filter(([k, x]) => !k.startsWith('g.') && (x.r || x.b)).forEach(([k, x]) => rows.push(`<tr><th>${esc(x.a)}</th><td>${cell(x.r)}</td><td>${cell(x.b)}</td></tr>`)); });
       const asks = mem.map(p => by(p.id)).filter(r => r && r.body.ask && !/학년부장/.test((P(r.person) || {}).role || '')).map(r => r.body.ask + (lead && r.person === lead.id ? '' : `  [${(P(r.person).duties || [])[0] || P(r.person).name}]`));
+      if (d !== '학년교육과정부' && (hrows.length || asks.length) && (!['관리', '교육행정지원'].includes(d) || rows.length || asks.length)) HD.depts.push({ name: d, rows: hrows, ask: asks.join('\n') });
       h += `<section class="sheet"><h2>2026학년도 ${esc(d === '학년교육과정부' ? '학년부장 맡은 업무' : d)} 운영 성찰하기</h2>${miss.length ? `<p class="muted noprint">아직 제출 전: ${miss.map(esc).join(', ')}</p>` : ''}${rows.length || asks.length ? tbl('업무', rows.join('') + askRow(asks.join('\n'))) : '<p class="muted">아직 적힌 내용이 없습니다.</p>'}</section>`;
     });
     const all = A.responses.filter(r => r.body.ask).map(r => { const p = P(r.person) || {}, g = (p.role || '').match(/(\d)학년부장/); return [r.body.ask, g ? g[1] + '학년' : p.grp === '늘봄실' || p.grp === '행정실' ? p.grp : (p.duties || [])[0] ? `${p.dept}-${p.duties[0]}` : (p.dept || '명단 외')]; });
     h += `<section class="sheet"><h2>건의 사항 모음</h2>${all.length ? `<ul class="notes">${all.map(([t, w]) => `<li>${lines(t)} <b>[${esc(w)}]</b></li>`).join('')}</ul>` : '<p class="muted">아직 없습니다.</p>'}</section>`;
     v.innerHTML = h; $('#pr').onclick = () => print();
+    const load = src => new Promise((ok, no) => { if ([...document.scripts].some(s => s.src === src)) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('파일을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.')); document.head.appendChild(s); });
+    const busy = async (b, f) => { const t = b.textContent; b.disabled = true; b.textContent = '만드는 중입니다…'; try { await f(); } catch (e) { note(e.message || '만들지 못했습니다.'); } b.disabled = false; b.textContent = t; };
+    $('#pdf').onclick = e => busy(e.target, async () => {
+      await load(new URL('assets/vendor/html2pdf.bundle.min.js', location.href).href);
+      const box = document.createElement('div'); box.className = 'pdfdoc'; box.innerHTML = $$('.sheet', v).map(x => x.outerHTML).join(''); $$('.noprint', box).forEach(x => x.remove());
+      try { await html2pdf().set({ margin: [12, 12, 14, 12], filename: '2학기_학교교육과정_성찰_자료.pdf', image: { type: 'jpeg', quality: .95 }, html2canvas: { scale: 2, backgroundColor: '#ffffff' }, jsPDF: { unit: 'mm', format: 'a4' }, pagebreak: { mode: ['css', 'legacy'], before: '.pdfdoc .sheet + .sheet', avoid: ['tr', 'li', 'h2'] } }).from(box).save(); }
+      finally { box.remove(); }
+    });
+    $('#hwp').onclick = e => busy(e.target, async () => {
+      await load(new URL('assets/vendor/jszip.min.js', location.href).href); await load(new URL('assets/hwpx.js', location.href).href);
+      const tpl = await (await fetch('assets/form.hwpx', { cache: 'no-store' })).arrayBuffer(), blob = await Hwpx.build(tpl, HD);
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '2학기_학교교육과정_성찰_자료.hwpx'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    });
   }
   function find(v) {
     const O = opinions(), fresh = O.filter(x => x.k === '나눌 이야기' || !x.m.length), old = O.filter(x => !fresh.includes(x));
