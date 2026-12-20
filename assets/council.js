@@ -6,6 +6,7 @@
   Object.assign(API.MSG, { NOT_OPEN: '협의회 기록판이 아직 열리지 않았습니다. 협의회 날 다시 들어와 주세요.', NO_TOPIC: '토의 주제를 다시 골라 주세요.', GONE: '다른 노트북에서 지운 기록입니다. 화면을 새로 불러옵니다.', TOO_MANY: '사진은 기록 하나에 6장까지 올릴 수 있습니다.' });
   const store = { get: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } } };
   const app = $('#app');
+  const touch = matchMedia('(pointer: coarse)').matches;
   let code = '', B = null, tab = 'board', mine = +store.get('maean.council.grp') || 0, byTopic = '', cardSel = '', timer = 0, busy = 0;
   const call = (f, a) => API.call(f, { code, ...a });
   const T = id => (B.topics || []).find(t => t.id === id);
@@ -44,8 +45,18 @@
     $('form').onsubmit = async e => { e.preventDefault(); try { const l = await API.call('mr_admin_login', { pin: e.target.c.value.trim() }); if (l.error) throw new Error(API.MSG[l.error]); store.set('maean.adm', l.token); admin(); } catch (x) { $('.err').textContent = x.message; } };
   }
   async function load() { B = await call('mc_board', {}); B.groups = +B.groups || 10; if (mine > B.groups) mine = 0; }
-  async function refresh() { try { await load(); draw(); } catch (e) { note(e.message); } }
-  function poll() { clearInterval(timer); timer = setInterval(async () => { if (busy || document.hidden || !['board', 'topic'].includes(tab)) return; try { const y = scrollY, x = ($('.board') || {}).scrollLeft; await load(); draw(); scrollTo(0, y); if ($('.board') && x != null) $('.board').scrollLeft = x; } catch (e) { } }, 15000); }
+  async function refresh() { try { await load(); draw(); stamp = ''; check(); } catch (e) { note(e.message); } }
+  let stamp = '', fresh = null;   // fresh: 열린 기록 창이 새 자료를 받을 때 부르는 함수
+  async function check(force) {
+    if (document.hidden || !B || tab === 'admin' && !force) return;
+    try {
+      const st = await call('mc_stamp', {}); if (st === stamp && !force) return; const first = !stamp; stamp = st; if (first && !force) return;
+      const y = scrollY, x = ($('.board') || {}).scrollLeft; await load();
+      if (['board', 'topic'].includes(tab)) { draw(); scrollTo(0, y); if ($('.board') && x != null) $('.board').scrollLeft = x; }
+      if (fresh) fresh();
+    } catch (e) { }
+  }
+  function poll() { clearInterval(timer); timer = setInterval(check, 4000); document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); }); }
 
   // 화면 ----------------------------------------------------------------
   const TABS = { board: '모둠 기록판', topic: '주제별 모아 보기', cards: '토의 카드', slides: '설문 결과 보고 자료' };
@@ -132,11 +143,31 @@
 
   // 기록하기 --------------------------------------------------------------
   const blobUrl = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
-  async function shrink(file, max, q) {
-    const src = await blobUrl(file), img = new Image(); img.src = src; await img.decode();
-    const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
-    c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q);
+  async function decode(file) {
+    if (window.createImageBitmap) { try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { } }
+    const src = URL.createObjectURL(file), img = new Image();
+    try { await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = src; }); return img; } finally { setTimeout(() => URL.revokeObjectURL(src), 1000); }
+  }
+  const sizeOf = im => [im.naturalWidth || im.width, im.naturalHeight || im.height];
+  function jpeg(im, max, q) {
+    const [w, h] = sizeOf(im), s = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas');
+    c.width = Math.round(w * s); c.height = Math.round(h * s);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+    const u = c.toDataURL('image/jpeg', q); c.width = c.height = 0; return u;
+  }
+  async function shrink(file) {   // 휴대폰에서 막 찍은 사진은 첫 읽기에 실패할 때가 있어 두 번 더 시도
+    let last;
+    for (let t = 0; t < 3; t++) {
+      try {
+        if (t) await new Promise(ok => setTimeout(ok, 700 * t));
+        const im = await decode(file); const [w, h] = sizeOf(im); if (!w || !h) throw new Error('empty');
+        let data = jpeg(im, 2000, .85); if (data.length > 3800000) data = jpeg(im, 1600, .8);
+        const thumb = jpeg(im, 420, .72); if (im.close) im.close();
+        if (data.length < 1000) throw new Error('empty');
+        return { data, thumb };
+      } catch (e) { last = e; }
+    }
+    throw last;
   }
   function edit(p) {
     if (!can(p.grp)) return note(`${p.grp}모둠 기록은 ${p.grp}모둠 노트북에서 고칠 수 있습니다.`);
@@ -146,7 +177,7 @@
       <label>토의한 주제<select name="topic" required><option value="">주제를 골라 주세요</option>${B.topics.map(t => `<option value="${t.id}" ${t.id === p.topic ? 'selected' : ''}>${t.ord}. ${esc(t.title)}</option>`).join('')}</select></label></div>
       <p class="muted q" id="tq"></p>
       <fieldset><legend>1. 8절지 사진</legend><div class="thumbs" id="ph"></div>
-        <div class="row"><label class="btn line small file">사진 올리기<input type="file" accept="image/*" multiple hidden id="pf"></label><button type="button" class="btn lamp small" id="ocr">사진에서 글자 읽어 채우기(선택)</button></div>
+        <div class="row">${touch ? '<label class="btn line small file">카메라로 찍기<input type="file" accept="image/*" capture="environment" hidden class="pf"></label>' : ''}<label class="btn line small file">${touch ? '사진 고르기' : '사진 올리기'}<input type="file" accept="image/*" multiple hidden class="pf"></label><button type="button" class="btn lamp small" id="ocr">사진에서 글자 읽어 채우기(선택)</button></div>
         <p class="muted small" id="om">8절지 전체가 보이게, 글씨가 읽힐 만큼 가까이 찍어 주세요.<br>글자 인식 기능은 편의를 위한 기능입니다. 직접 입력하셔도 됩니다. AI가 읽은 내용은 꼭 확인하고 고쳐 주세요.</p></fieldset>
       <fieldset><legend>2. 토의 결과 정리</legend>${FIELDS.map(([k, l, ph]) => `<label>${l}<textarea name="${k}" rows="3" placeholder="${esc(ph)}" maxlength="4000">${esc(b[k] || '')}</textarea></label>`).join('')}
         <label>포스트잇 의견 (한 줄에 하나)<textarea name="notes" rows="5" maxlength="12000">${esc(b.notes || '')}</textarea></label></fieldset>
@@ -156,13 +187,18 @@
     f.topic.onchange = showQ; showQ();
     const drawPh = () => { $('#ph', d).innerHTML = photos.map((x, i) => `<span class="ph"><img src="${x.thumb}" alt="8절지 사진 ${i + 1}"><button type="button" data-rm="${i}" aria-label="사진 ${i + 1} 빼기">×</button></span>`).join(''); $$('[data-rm]', d).forEach(x => x.onclick = () => { const [r] = photos.splice(+x.dataset.rm, 1); if (r.id) gone.push(r.id); drawPh(); }); };
     drawPh();
-    $('#pf', d).onchange = async e => {
+    $$('.pf', d).forEach(inp => inp.onchange = async e => {
       const fs = [...e.target.files]; e.target.value = '';
       if (photos.length + fs.length > 6) return om.textContent = '사진은 6장까지 올릴 수 있습니다.';
       om.textContent = '사진을 줄이는 중입니다.';
-      try { for (const x of fs) photos.push({ data: await shrink(x, 2000, .85), thumb: await shrink(x, 420, .72) }); om.textContent = '사진을 넣었습니다. 휴대폰이면 이대로 저장하고, 노트북에서 글자 읽기를 해도 됩니다.'; } catch (x) { om.textContent = '사진을 읽지 못했습니다. 다른 사진으로 해 주세요.'; }
+      let bad = 0; for (const x of fs) { try { photos.push(await shrink(x)); } catch (x) { bad++; } }
+      om.textContent = bad ? `사진 ${bad}장을 읽지 못했습니다. 잠시 뒤 다시 올려 주세요. (아이폰 HEIC 사진이면 카메라 설정에서 ‘호환성 우선’을 고르면 됩니다.)` : '사진을 넣었습니다. 휴대폰이면 이대로 저장하고, 노트북에서 글자 읽기를 해도 됩니다.';
       drawPh();
-    };
+    });
+    if (p.id) {   // 휴대폰에서 같은 기록에 사진을 더 올리면 열린 창에도 넣기
+      fresh = () => { const q = (B.posts || []).find(x => x.id === p.id); if (!q) return; let n = 0; for (const f of q.photos || []) if (!photos.some(x => x.id === f.id) && !gone.includes(f.id)) { photos.push({ ...f }); n++; } if (n) { drawPh(); om.textContent = `휴대폰에서 올린 사진 ${n}장이 들어왔습니다.`; } };
+      d.addEventListener('close', () => { fresh = null; });
+    }
     $('#ocr', d).onclick = async e => {
       const btn = e.target; if (!photos.length) return om.textContent = '먼저 8절지 사진을 올려 주세요.';
       btn.disabled = true; om.textContent = 'AI가 사진을 읽고 있습니다. 30초쯤 걸릴 수 있습니다.';

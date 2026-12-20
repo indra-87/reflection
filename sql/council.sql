@@ -133,3 +133,15 @@ do $$ declare f text; begin
 end $$;
 notify pgrst, 'reload schema';
 commit;
+
+-- 바뀐 것이 있는지만 가볍게 확인 (자동 새로 고침용)
+create or replace function public.mc_stamp(code text) returns text language plpgsql security definer set search_path = '' as $$
+begin
+  perform maean_review.c_who(code);
+  return concat_ws('|',
+    (select count(*) || ':' || coalesce(max(at)::text, '') from maean_review.c_posts),
+    (select count(*) || ':' || coalesce(max(at)::text, '') from maean_review.c_photos),
+    (select coalesce(max(at)::text, '') || ':' || coalesce(sum(length(members)), 0) from maean_review.c_groups));
+end $$;
+revoke all on function public.mc_stamp(text) from public;
+grant execute on function public.mc_stamp(text) to anon, authenticated;
