@@ -17,7 +17,7 @@
   const hue = id => { const t = T(id); return t ? (t.ord * 47) % 360 : 0; };
   const when = s => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }); };
 
-  function dlg(html, cls = '') { const d = document.createElement('dialog'); d.className = cls; d.innerHTML = html; document.body.append(d); busy++; d.addEventListener('close', () => { d.remove(); busy--; }); d.addEventListener('click', e => { if (e.target.matches('[data-x]') || e.target === d) d.close(); }); d.showModal(); return d; }
+  function dlg(html, cls = '') { const d = document.createElement('dialog'); d.className = cls; d.innerHTML = html; document.body.append(d); busy++; d.addEventListener('close', () => { d.remove(); busy--; }); d.addEventListener('click', e => { if (e.target.matches('[data-x]') || e.target === d) d.close(); }); d.showModal(); const h = $('h2', d); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } d.scrollTop = 0; return d; }
   const note = m => dlg(`<p>${esc(m)}</p><div class="row"><button class="btn" data-x>확인</button></div>`);
   const sure = (msg, yes) => new Promise(r => { const d = dlg(`<p>${esc(msg)}</p><div class="row"><button class="btn" data-y>${esc(yes)}</button><button class="btn line" data-x>취소</button></div>`); let ok = false; $('[data-y]', d).onclick = () => { ok = true; d.close(); }; d.addEventListener('close', () => r(ok)); });
 
@@ -26,6 +26,7 @@
     if (!API.ready) return app.innerHTML = '<p class="in">설정 파일이 없습니다.</p>';
     const h = location.hash.slice(1), m = h.match(/(?:^|&)c=([^&]+)/);
     if (h === 'admin') return admin();
+    const g = h.match(/(?:^|&)g=(\d+)/); if (g) { mine = +g[1]; store.set('maean.council.grp', mine); }
     if (m) { store.set('maean.council.code', decodeURIComponent(m[1])); history.replaceState(null, '', location.pathname); }
     code = store.get('maean.council.code') || store.get('maean.adm');
     if (!code) return gate('');
@@ -76,23 +77,39 @@
     v.innerHTML = `${!mine && !B.admin ? '<p class="cn-warn">먼저 이 노트북이 몇 모둠인지 골라 주세요. 자기 모둠 칸에서만 기록하고 고칠 수 있습니다.</p>' : ''}<p class="cn-help">포스트잇으로 토의한 뒤, 8절지 사진을 올리고 결과를 정리해 기록합니다. 한 주제를 마칠 때마다 <b>기록하기</b>를 눌러 주세요.</p>
       <div class="board">${order.map(n => `<div class="col ${n === mine ? 'me' : ''}" data-col="${n}"><div class="colhead"><h2>${n}모둠</h2>
         ${can(n) ? `<button class="who" data-mem="${n}">${B.members[n] ? `<span>참여: ${esc(B.members[n])}</span>` : '<span class="muted">참여한 선생님 적기</span>'}</button>` : B.members[n] ? `<p class="who ro">참여: ${esc(B.members[n])}</p>` : ''}
-        ${can(n) ? `<button class="btn small add" data-add="${n}">+ 기록하기</button>` : !mine ? `<button class="btn small line add" data-pick="${n}">이 노트북을 ${n}모둠으로</button>` : ''}</div>
+        ${can(n) ? `<button class="btn small add" data-add="${n}">+ 기록하기</button>${n === mine ? `<button class="link small phone" data-qr="${n}">휴대폰으로 사진 올리기</button>` : ''}` : !mine ? `<button class="btn small line add" data-pick="${n}">이 노트북을 ${n}모둠으로</button>` : ''}</div>
         ${postsOf(n).map(p => postCard(p)).join('') || '<p class="muted empty">아직 기록이 없습니다.</p>'}</div>`).join('')}</div>`;
     $$('[data-add]', v).forEach(b => b.onclick = () => edit({ grp: +b.dataset.add }));
     $$('[data-mem]', v).forEach(b => b.onclick = () => members(+b.dataset.mem));
+    $$('[data-qr]', v).forEach(b => b.onclick = () => qr(+b.dataset.qr));
     $$('[data-pick]', v).forEach(b => b.onclick = async () => { const n = +b.dataset.pick; if (!await sure(`이 노트북을 ${n}모둠으로 정할까요? ${n}모둠 칸에서만 기록하고 고칠 수 있습니다.`, `${n}모둠으로 정하기`)) return; mine = n; store.set('maean.council.grp', n); draw(); });
     bindPosts(v);
     if (mine && !board.seen) { board.seen = 1; const c = $(`[data-col="${mine}"]`, v); c && c.scrollIntoView({ inline: 'center', block: 'nearest' }); }
   }
 
   function members(n) {
-    const cur = (B.members[n] || '').split(/[,\s]+/).filter(Boolean);
-    const d = dlg(`<h2>${n}모둠 참여 선생님</h2><p class="muted">이름을 쉼표로 나누어 적거나 아래에서 눌러 넣으세요.</p>
-      <form><textarea name="m" rows="3" maxlength="600">${esc(cur.join(', '))}</textarea><input class="txt" list="nl" id="q" placeholder="이름 찾기" autocomplete="off"><datalist id="nl">${(B.names || []).map(x => `<option value="${esc(x)}">`).join('')}</datalist>
-      <div class="row"><button class="btn">저장하기</button><button type="button" class="btn line" data-x>닫기</button></div><p class="err"></p></form>`);
-    const ta = $('textarea', d), q = $('#q', d);
-    q.onchange = () => { const x = q.value.trim(); if (x && (B.names || []).includes(x)) { const l = ta.value.split(/[,\s]+/).filter(Boolean); if (!l.includes(x)) ta.value = [...l, x].join(', '); q.value = ''; } };
-    $('form', d).onsubmit = async e => { e.preventDefault(); try { const m = ta.value.split(/[,\n]+/).map(s => s.trim()).filter(Boolean).join(', '); await call('mc_members', { no: n, members: m }); B.members[n] = m; d.close(); draw(); } catch (x) { $('.err', d).textContent = x.message; } };
+    const sel = (B.members[n] || '').split(/[,\n]+/).map(x => x.trim()).filter(Boolean), names = B.names || [];
+    const d = dlg(`<h2>${n}모둠 참여 선생님</h2><p class="muted">이름을 눌러 넣고, 다시 누르면 뺍니다. 명단에 없는 분은 찾기 칸에 적고 Enter를 누르세요.</p>
+      <div class="picked" id="pk"></div><input class="txt" id="q" placeholder="이름 찾기 (성만 적어도 됩니다)" autocomplete="off"><div class="names-pick" id="nl"></div>
+      <div class="row"><button class="btn" id="sv">저장하기</button><button type="button" class="btn line" data-x>닫기</button></div><p class="err"></p>`, 'wide');
+    const q = $('#q', d);
+    const drawSel = () => { $('#pk', d).innerHTML = sel.length ? sel.map(x => `<button type="button" class="nm on" data-n="${esc(x)}">${esc(x)} ×</button>`).join('') : '<span class="muted">아직 넣은 분이 없습니다.</span>'; bind(); };
+    const drawList = () => { const k = q.value.trim(); $('#nl', d).innerHTML = names.filter(x => !k || x.includes(k)).map(x => `<button type="button" class="nm ${sel.includes(x) ? 'on' : ''}" data-n="${esc(x)}">${esc(x)}</button>`).join('') || '<span class="muted">찾는 이름이 없습니다. Enter를 누르면 그대로 넣습니다.</span>'; bind(); };
+    const toggle = x => { const i = sel.indexOf(x); i >= 0 ? sel.splice(i, 1) : sel.push(x); drawSel(); drawList(); };
+    function bind() { $$('[data-n]', d).forEach(b => b.onclick = () => toggle(b.dataset.n)); }
+    q.oninput = drawList; q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const x = q.value.trim(); if (x && !sel.includes(x)) { sel.push(x); q.value = ''; drawSel(); drawList(); } } };
+    drawSel(); drawList();
+    $('#sv', d).onclick = async () => { try { const m = sel.join(', '); await call('mc_members', { no: n, members: m }); B.members[n] = m; d.close(); draw(); } catch (x) { $('.err', d).textContent = x.message; } };
+  }
+  function qr(n) {
+    const tc = store.get('maean.council.code');
+    if (B.admin && !tc) return note('관리자 화면에서는 휴대폰 주소를 만들지 않습니다. 선생님 입장 코드로 들어온 노트북에서 눌러 주세요.');
+    const url = `${location.origin}${location.pathname}#c=${encodeURIComponent(tc)}&g=${n}`;
+    const d = dlg(`<h2>휴대폰으로 사진 올리기</h2><p>휴대폰 카메라로 아래 그림을 찍으면 ${n}모둠 기록판이 열립니다.</p><div id="qrc" class="qrc"></div>
+      <ol class="steps"><li>휴대폰에서 <b>+ 기록하기</b>를 누르고 토의한 주제를 고릅니다.</li><li><b>사진 올리기</b>로 8절지를 찍고 <b>저장하기</b>를 누릅니다.</li><li>노트북에서 그 기록을 열어 <b>고치기 → 사진에서 글자 읽어 채우기</b>를 누르고 내용을 다듬습니다.</li></ol>
+      <div class="row"><button class="btn line" data-x>닫기</button></div>`);
+    const go = () => { try { const q = qrcode(0, 'M'); q.addData(url); q.make(); $('#qrc', d).innerHTML = q.createSvgTag({ cellSize: 6, margin: 3, scalable: true }); } catch (e) { $('#qrc', d).textContent = url; } };
+    if (window.qrcode) go(); else { const sc = document.createElement('script'); sc.src = 'assets/vendor/qrcode.js'; sc.onload = go; sc.onerror = () => $('#qrc', d).textContent = url; document.head.append(sc); }
   }
 
   function view(p) {
@@ -129,8 +146,8 @@
       <label>토의한 주제<select name="topic" required><option value="">주제를 골라 주세요</option>${B.topics.map(t => `<option value="${t.id}" ${t.id === p.topic ? 'selected' : ''}>${t.ord}. ${esc(t.title)}</option>`).join('')}</select></label></div>
       <p class="muted q" id="tq"></p>
       <fieldset><legend>1. 8절지 사진</legend><div class="thumbs" id="ph"></div>
-        <div class="row"><label class="btn line small file">사진 올리기<input type="file" accept="image/*" multiple hidden id="pf"></label><button type="button" class="btn lamp small" id="ocr">사진에서 글자 읽어 채우기</button></div>
-        <p class="muted small" id="om">8절지 전체가 보이게, 글씨가 읽힐 만큼 가까이 찍어 주세요. AI가 읽은 내용은 꼭 확인하고 고쳐 주세요.</p></fieldset>
+        <div class="row"><label class="btn line small file">사진 올리기<input type="file" accept="image/*" multiple hidden id="pf"></label><button type="button" class="btn lamp small" id="ocr">사진에서 글자 읽어 채우기(선택)</button></div>
+        <p class="muted small" id="om">8절지 전체가 보이게, 글씨가 읽힐 만큼 가까이 찍어 주세요.<br>글자 인식 기능은 편의를 위한 기능입니다. 직접 입력하셔도 됩니다. AI가 읽은 내용은 꼭 확인하고 고쳐 주세요.</p></fieldset>
       <fieldset><legend>2. 토의 결과 정리</legend>${FIELDS.map(([k, l, ph]) => `<label>${l}<textarea name="${k}" rows="3" placeholder="${esc(ph)}" maxlength="4000">${esc(b[k] || '')}</textarea></label>`).join('')}
         <label>포스트잇 의견 (한 줄에 하나)<textarea name="notes" rows="5" maxlength="12000">${esc(b.notes || '')}</textarea></label></fieldset>
       <div class="row"><button class="btn">저장하기</button><button type="button" class="btn line" data-x>취소</button></div><p class="err" role="alert"></p></form>`, 'wide');
@@ -143,7 +160,7 @@
       const fs = [...e.target.files]; e.target.value = '';
       if (photos.length + fs.length > 6) return om.textContent = '사진은 6장까지 올릴 수 있습니다.';
       om.textContent = '사진을 줄이는 중입니다.';
-      try { for (const x of fs) photos.push({ data: await shrink(x, 2000, .85), thumb: await shrink(x, 420, .72) }); om.textContent = '사진을 넣었습니다. ‘사진에서 글자 읽어 채우기’를 누르면 아래 칸이 채워집니다.'; } catch (x) { om.textContent = '사진을 읽지 못했습니다. 다른 사진으로 해 주세요.'; }
+      try { for (const x of fs) photos.push({ data: await shrink(x, 2000, .85), thumb: await shrink(x, 420, .72) }); om.textContent = '사진을 넣었습니다. 휴대폰이면 이대로 저장하고, 노트북에서 글자 읽기를 해도 됩니다.'; } catch (x) { om.textContent = '사진을 읽지 못했습니다. 다른 사진으로 해 주세요.'; }
       drawPh();
     };
     $('#ocr', d).onclick = async e => {
@@ -153,7 +170,8 @@
         const imgs = []; for (const x of photos) imgs.push(x.data || await call('mc_photo', { id: x.id }));
         const t = T(f.topic.value), r = await API.ai({ mode: 'ocr', code, topic: t ? `${t.title} / 핵심 질문: ${t.question}` : '', images: imgs.slice(0, 4) });
         const put = (k, v) => { v = Array.isArray(v) ? v.join('\n') : String(v || '').trim(); if (!v) return 0; const el = f[k]; if (el.value.trim() && el.value.trim() !== v) el.value = el.value.trim() + '\n' + v; else el.value = v; return 1; };
-        const n = ['agree', 'minor', 'cond', 'more', 'notes'].reduce((s, k) => s + put(k, r[k]), 0);
+        let n = ['agree', 'minor', 'cond', 'more', 'notes'].reduce((s, k) => s + put(k, r[k]), 0);
+        if (!n && r.all) n = put('notes', r.all);   // 결과지 모양이 아니면 읽은 글을 포스트잇 칸에 모두 넣음
         om.textContent = n ? '사진에서 읽은 내용을 칸에 넣었습니다. 잘못 읽은 글자가 없는지 확인하고 고쳐 주세요.' : '사진에서 글자를 찾지 못했습니다. 더 가까이 다시 찍어 보세요.';
       } catch (x) { om.textContent = x.message; }
       btn.disabled = false;
