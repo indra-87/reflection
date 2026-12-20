@@ -59,6 +59,7 @@
     $$('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; draw(); scrollTo(0, 0); });
     ({ board, topic, cards, slides, admin: adminTab })[tab]($('#v'));
   }
+  const can = g => B.admin || (mine && g === mine);   // 이 노트북의 모둠(관리자는 모두)만 고칠 수 있음
   const range = () => Array.from({ length: B.groups }, (_, i) => i + 1);
   const postsOf = g => B.posts.filter(p => p.grp === g);
   function postCard(p, withGroup) {
@@ -72,13 +73,14 @@
 
   function board(v) {
     const order = range();
-    v.innerHTML = `<p class="cn-help">포스트잇으로 토의한 뒤, 8절지 사진을 올리고 결과를 정리해 기록합니다. 한 주제를 마칠 때마다 <b>기록하기</b>를 눌러 주세요.</p>
+    v.innerHTML = `${!mine && !B.admin ? '<p class="cn-warn">먼저 이 노트북이 몇 모둠인지 골라 주세요. 자기 모둠 칸에서만 기록하고 고칠 수 있습니다.</p>' : ''}<p class="cn-help">포스트잇으로 토의한 뒤, 8절지 사진을 올리고 결과를 정리해 기록합니다. 한 주제를 마칠 때마다 <b>기록하기</b>를 눌러 주세요.</p>
       <div class="board">${order.map(n => `<div class="col ${n === mine ? 'me' : ''}" data-col="${n}"><div class="colhead"><h2>${n}모둠</h2>
-        <button class="who" data-mem="${n}">${B.members[n] ? `<span>참여: ${esc(B.members[n])}</span>` : '<span class="muted">참여한 선생님 적기</span>'}</button>
-        <button class="btn small add" data-add="${n}">+ 기록하기</button></div>
+        ${can(n) ? `<button class="who" data-mem="${n}">${B.members[n] ? `<span>참여: ${esc(B.members[n])}</span>` : '<span class="muted">참여한 선생님 적기</span>'}</button>` : B.members[n] ? `<p class="who ro">참여: ${esc(B.members[n])}</p>` : ''}
+        ${can(n) ? `<button class="btn small add" data-add="${n}">+ 기록하기</button>` : !mine ? `<button class="btn small line add" data-pick="${n}">이 노트북을 ${n}모둠으로</button>` : ''}</div>
         ${postsOf(n).map(p => postCard(p)).join('') || '<p class="muted empty">아직 기록이 없습니다.</p>'}</div>`).join('')}</div>`;
     $$('[data-add]', v).forEach(b => b.onclick = () => edit({ grp: +b.dataset.add }));
     $$('[data-mem]', v).forEach(b => b.onclick = () => members(+b.dataset.mem));
+    $$('[data-pick]', v).forEach(b => b.onclick = async () => { const n = +b.dataset.pick; if (!await sure(`이 노트북을 ${n}모둠으로 정할까요? ${n}모둠 칸에서만 기록하고 고칠 수 있습니다.`, `${n}모둠으로 정하기`)) return; mine = n; store.set('maean.council.grp', n); draw(); });
     bindPosts(v);
     if (mine && !board.seen) { board.seen = 1; const c = $(`[data-col="${mine}"]`, v); c && c.scrollIntoView({ inline: 'center', block: 'nearest' }); }
   }
@@ -100,8 +102,9 @@
       ${p.photos.length ? `<div class="thumbs big">${p.photos.map(f => `<button data-ph="${f.id}"><img src="${f.thumb}" alt="8절지 사진 크게 보기"></button>`).join('')}</div>` : ''}
       ${FIELDS.map(([k, l]) => b[k] ? `<h3>${l}</h3><p>${text(b[k])}</p>` : '').join('')}
       ${b.notes ? `<details><summary>포스트잇 의견 (${b.notes.split('\n').filter(Boolean).length}개)</summary><p>${text(b.notes)}</p></details>` : ''}
-      <div class="row"><button class="btn" data-ed>고치기</button><button class="btn line" data-x>닫기</button><button class="link muted" data-del>삭제</button></div>`, 'wide');
+      <div class="row">${can(p.grp) ? '<button class="btn" data-ed>고치기</button>' : ''}<button class="btn line" data-x>닫기</button>${can(p.grp) ? '<button class="link muted" data-del>삭제</button>' : `<span class="muted small">고치기는 ${p.grp}모둠 노트북에서 할 수 있습니다.</span>`}</div>`, 'wide');
     $$('[data-ph]', d).forEach(x => x.onclick = () => photo(x.dataset.ph));
+    if (!can(p.grp)) return;
     $('[data-ed]', d).onclick = () => { d.close(); edit(p); };
     $('[data-del]', d).onclick = async () => { if (!await sure('이 기록을 지울까요? 사진도 함께 지워집니다.', '지우기')) return; try { await call('mc_post_del', { id: p.id }); d.close(); refresh(); } catch (x) { note(x.message); } };
   }
@@ -119,9 +122,10 @@
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q);
   }
   function edit(p) {
+    if (!can(p.grp)) return note(`${p.grp}모둠 기록은 ${p.grp}모둠 노트북에서 고칠 수 있습니다.`);
     const b = { ...(p.body || {}) }, photos = (p.photos || []).map(f => ({ ...f })), gone = [];
     const d = dlg(`<form class="ed"><h2>${p.id ? '기록 고치기' : '토의 결과 기록하기'}</h2>
-      <div class="two"><label>모둠<select name="grp">${range().map(n => `<option ${n === p.grp ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <div class="two"><label>모둠<select name="grp" ${B.admin ? '' : 'disabled'}>${range().map(n => `<option ${n === p.grp ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <label>토의한 주제<select name="topic" required><option value="">주제를 골라 주세요</option>${B.topics.map(t => `<option value="${t.id}" ${t.id === p.topic ? 'selected' : ''}>${t.ord}. ${esc(t.title)}</option>`).join('')}</select></label></div>
       <p class="muted q" id="tq"></p>
       <fieldset><legend>1. 8절지 사진</legend><div class="thumbs" id="ph"></div>
