@@ -1,0 +1,244 @@
+/* 2027 교육과정 성찰 협의회 기록판
+   모둠마다 노트북 한 대로 토의 결과를 기록합니다. 8절지 사진을 올리면 AI가 글자를 읽어 칸을 채워 줍니다.
+   주소: council.html#c=입장코드 (선생님), council.html#admin (관리자, 성찰 앱과 같은 비밀번호) */
+(function () {
+  const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)], { esc } = U;
+  Object.assign(API.MSG, { NOT_OPEN: '협의회 기록판이 아직 열리지 않았습니다. 협의회 날 다시 들어와 주세요.', NO_TOPIC: '토의 주제를 다시 골라 주세요.', GONE: '다른 노트북에서 지운 기록입니다. 화면을 새로 불러옵니다.', TOO_MANY: '사진은 기록 하나에 6장까지 올릴 수 있습니다.' });
+  const store = { get: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } } };
+  const app = $('#app');
+  let code = '', B = null, tab = 'board', mine = +store.get('maean.council.grp') || 0, byTopic = '', cardSel = '', timer = 0, busy = 0;
+  const call = (f, a) => API.call(f, { code, ...a });
+  const T = id => (B.topics || []).find(t => t.id === id);
+  const tname = id => { const t = T(id); return t ? `${t.ord}. ${t.title}` : '(숨긴 주제)'; };
+  const FIELDS = [['agree', '① 많이 동의한 제안', '동의한 인원도 함께 적어 주세요. 예) 체육대회는 운동장에서 (7명 중 6명)'], ['minor', '② 소수 의견, 다른 의견', ''], ['cond', '③ 실행하려면 필요한 조건, 걱정되는 점', ''], ['more', '④ 부장회의에서 추가로 논의할 것', '']];
+  const linkify = h => h.replace(/(https?:\/\/[^\s<)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+  const md = s => linkify(U.md(s));
+  const text = s => esc(s || '').replace(/\n/g, '<br>');
+  const hue = id => { const t = T(id); return t ? (t.ord * 47) % 360 : 0; };
+  const when = s => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }); };
+
+  function dlg(html, cls = '') { const d = document.createElement('dialog'); d.className = cls; d.innerHTML = html; document.body.append(d); busy++; d.addEventListener('close', () => { d.remove(); busy--; }); d.addEventListener('click', e => { if (e.target.matches('[data-x]') || e.target === d) d.close(); }); d.showModal(); return d; }
+  const note = m => dlg(`<p>${esc(m)}</p><div class="row"><button class="btn" data-x>확인</button></div>`);
+  const sure = (msg, yes) => new Promise(r => { const d = dlg(`<p>${esc(msg)}</p><div class="row"><button class="btn" data-y>${esc(yes)}</button><button class="btn line" data-x>취소</button></div>`); let ok = false; $('[data-y]', d).onclick = () => { ok = true; d.close(); }; d.addEventListener('close', () => r(ok)); });
+
+  // 입장 ----------------------------------------------------------------
+  async function start() {
+    if (!API.ready) return app.innerHTML = '<p class="in">설정 파일이 없습니다.</p>';
+    const h = location.hash.slice(1), m = h.match(/(?:^|&)c=([^&]+)/);
+    if (h === 'admin') return admin();
+    if (m) { store.set('maean.council.code', decodeURIComponent(m[1])); history.replaceState(null, '', location.pathname); }
+    code = store.get('maean.council.code') || store.get('maean.adm');
+    if (!code) return gate('');
+    try { await load(); draw(); } catch (e) { if (/코드/.test(e.message)) { store.set('maean.council.code', ''); return gate(e.message); } gate(e.message, true); }
+  }
+  function gate(err, keep) {
+    app.innerHTML = `<div class="cn-gate"><h1>2027 교육과정 성찰 협의회</h1><p>모둠 토의 기록판</p>${keep ? '' : `<form><label>입장 코드<input class="txt" name="c" autocomplete="off" required></label><button class="btn">들어가기</button></form>`}<p class="err" role="alert">${esc(err)}</p>${keep ? '<button class="btn line" id="again">다시 시도</button>' : ''}</div>`;
+    const f = $('form'); if (f) f.onsubmit = e => { e.preventDefault(); store.set('maean.council.code', e.target.c.value.trim()); start(); };
+    const a = $('#again'); if (a) a.onclick = start;
+  }
+  function admin() {
+    const t = store.get('maean.adm');
+    if (t) { code = t; return load().then(() => { tab = 'admin'; history.replaceState(null, '', location.pathname); draw(); }).catch(() => { store.set('maean.adm', ''); admin(); }); }
+    app.innerHTML = `<div class="cn-gate"><h1>기록판 관리자</h1><form><label>비밀번호<input class="txt" type="password" inputmode="numeric" name="c" autocomplete="current-password" required></label><button class="btn">들어가기</button></form><p class="err" role="alert"></p></div>`;
+    $('form').onsubmit = async e => { e.preventDefault(); try { const l = await API.call('mr_admin_login', { pin: e.target.c.value.trim() }); if (l.error) throw new Error(API.MSG[l.error]); store.set('maean.adm', l.token); admin(); } catch (x) { $('.err').textContent = x.message; } };
+  }
+  async function load() { B = await call('mc_board', {}); B.groups = +B.groups || 10; if (mine > B.groups) mine = 0; }
+  async function refresh() { try { await load(); draw(); } catch (e) { note(e.message); } }
+  function poll() { clearInterval(timer); timer = setInterval(async () => { if (busy || document.hidden || !['board', 'topic'].includes(tab)) return; try { const y = scrollY, x = ($('.board') || {}).scrollLeft; await load(); draw(); scrollTo(0, y); if ($('.board') && x != null) $('.board').scrollLeft = x; } catch (e) { } }, 15000); }
+
+  // 화면 ----------------------------------------------------------------
+  const TABS = { board: '모둠 기록판', topic: '주제별 모아 보기', cards: '토의 카드', slides: '설문 결과 보고 자료' };
+  function draw() {
+    const tabs = { ...TABS, ...(B.admin ? { admin: '관리' } : {}) };
+    app.innerHTML = `<header class="cn-top"><h1>2027 교육과정 성찰 협의회 <span>모둠 토의 기록판</span></h1>
+      <label class="mine">이 노트북은 <select id="mine"><option value="0">모둠 고르기</option>${range().map(n => `<option value="${n}" ${n === mine ? 'selected' : ''}>${n}모둠</option>`).join('')}</select></label>
+      <nav class="cn-tabs" role="tablist">${Object.entries(tabs).map(([k, v]) => `<button role="tab" aria-selected="${k === tab}" data-tab="${k}">${v}</button>`).join('')}</nav></header>
+      ${B.admin && !(B.open === true || B.open === 'true') ? '<p class="cn-warn">기록판이 닫혀 있어 선생님들은 아직 들어올 수 없습니다. 관리 탭에서 열어 주세요.</p>' : ''}
+      <section id="v"></section>`;
+    $('#mine').onchange = e => { mine = +e.target.value; store.set('maean.council.grp', mine); draw(); if (mine) { const c = $(`[data-col="${mine}"]`); c && c.scrollIntoView({ inline: 'center', block: 'nearest' }); } };
+    $$('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; draw(); scrollTo(0, 0); });
+    ({ board, topic, cards, slides, admin: adminTab })[tab]($('#v'));
+  }
+  const range = () => Array.from({ length: B.groups }, (_, i) => i + 1);
+  const postsOf = g => B.posts.filter(p => p.grp === g);
+  function postCard(p, withGroup) {
+    const b = p.body || {};
+    return `<article class="post" data-post="${p.id}" tabindex="0" style="--h:${hue(p.topic)}"><div class="chip">${esc(tname(p.topic))}</div>${withGroup ? `<b class="gno">${p.grp}모둠</b>` : ''}
+      ${p.photos.length ? `<div class="thumbs">${p.photos.slice(0, 3).map(f => `<img src="${f.thumb}" alt="8절지 사진">`).join('')}</div>` : ''}
+      ${b.agree ? `<p class="lead">${text(b.agree).slice(0, 400)}</p>` : '<p class="muted">아직 정리한 내용이 없습니다.</p>'}
+      <p class="muted small">${when(p.at)} 기록${b.notes ? ' · 포스트잇 의견 있음' : ''}</p></article>`;
+  }
+  function bindPosts(v) { $$('[data-post]', v).forEach(el => { const open = () => view(B.posts.find(p => p.id === el.dataset.post)); el.onclick = open; el.onkeydown = e => { if (e.key === 'Enter') open(); }; }); }
+
+  function board(v) {
+    const order = range();
+    v.innerHTML = `<p class="cn-help">포스트잇으로 토의한 뒤, 8절지 사진을 올리고 결과를 정리해 기록합니다. 한 주제를 마칠 때마다 <b>기록하기</b>를 눌러 주세요.</p>
+      <div class="board">${order.map(n => `<div class="col ${n === mine ? 'me' : ''}" data-col="${n}"><div class="colhead"><h2>${n}모둠</h2>
+        <button class="who" data-mem="${n}">${B.members[n] ? `<span>참여: ${esc(B.members[n])}</span>` : '<span class="muted">참여한 선생님 적기</span>'}</button>
+        <button class="btn small add" data-add="${n}">+ 기록하기</button></div>
+        ${postsOf(n).map(p => postCard(p)).join('') || '<p class="muted empty">아직 기록이 없습니다.</p>'}</div>`).join('')}</div>`;
+    $$('[data-add]', v).forEach(b => b.onclick = () => edit({ grp: +b.dataset.add }));
+    $$('[data-mem]', v).forEach(b => b.onclick = () => members(+b.dataset.mem));
+    bindPosts(v);
+    if (mine && !board.seen) { board.seen = 1; const c = $(`[data-col="${mine}"]`, v); c && c.scrollIntoView({ inline: 'center', block: 'nearest' }); }
+  }
+
+  function members(n) {
+    const cur = (B.members[n] || '').split(/[,\s]+/).filter(Boolean);
+    const d = dlg(`<h2>${n}모둠 참여 선생님</h2><p class="muted">이름을 쉼표로 나누어 적거나 아래에서 눌러 넣으세요.</p>
+      <form><textarea name="m" rows="3" maxlength="600">${esc(cur.join(', '))}</textarea><input class="txt" list="nl" id="q" placeholder="이름 찾기" autocomplete="off"><datalist id="nl">${(B.names || []).map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+      <div class="row"><button class="btn">저장하기</button><button type="button" class="btn line" data-x>닫기</button></div><p class="err"></p></form>`);
+    const ta = $('textarea', d), q = $('#q', d);
+    q.onchange = () => { const x = q.value.trim(); if (x && (B.names || []).includes(x)) { const l = ta.value.split(/[,\s]+/).filter(Boolean); if (!l.includes(x)) ta.value = [...l, x].join(', '); q.value = ''; } };
+    $('form', d).onsubmit = async e => { e.preventDefault(); try { const m = ta.value.split(/[,\n]+/).map(s => s.trim()).filter(Boolean).join(', '); await call('mc_members', { no: n, members: m }); B.members[n] = m; d.close(); draw(); } catch (x) { $('.err', d).textContent = x.message; } };
+  }
+
+  function view(p) {
+    if (!p) return;
+    const b = p.body || {}, t = T(p.topic);
+    const d = dlg(`<div class="vhead" style="--h:${hue(p.topic)}"><span class="chip">${p.grp}모둠</span><h2>${esc(tname(p.topic))}</h2>${t ? `<p class="muted">핵심 질문: ${esc(t.question)}</p>` : ''}</div>
+      ${p.photos.length ? `<div class="thumbs big">${p.photos.map(f => `<button data-ph="${f.id}"><img src="${f.thumb}" alt="8절지 사진 크게 보기"></button>`).join('')}</div>` : ''}
+      ${FIELDS.map(([k, l]) => b[k] ? `<h3>${l}</h3><p>${text(b[k])}</p>` : '').join('')}
+      ${b.notes ? `<details><summary>포스트잇 의견 (${b.notes.split('\n').filter(Boolean).length}개)</summary><p>${text(b.notes)}</p></details>` : ''}
+      <div class="row"><button class="btn" data-ed>고치기</button><button class="btn line" data-x>닫기</button><button class="link muted" data-del>삭제</button></div>`, 'wide');
+    $$('[data-ph]', d).forEach(x => x.onclick = () => photo(x.dataset.ph));
+    $('[data-ed]', d).onclick = () => { d.close(); edit(p); };
+    $('[data-del]', d).onclick = async () => { if (!await sure('이 기록을 지울까요? 사진도 함께 지워집니다.', '지우기')) return; try { await call('mc_post_del', { id: p.id }); d.close(); refresh(); } catch (x) { note(x.message); } };
+  }
+  async function photo(id) {
+    const d = dlg('<p class="muted">사진을 불러오는 중입니다.</p><div class="row"><button class="btn line" data-x>닫기</button></div>', 'wide photo');
+    try { const src = await call('mc_photo', { id }); $('p', d).outerHTML = `<img class="full" src="${src}" alt="8절지 사진">`; } catch (e) { $('p', d).textContent = e.message; }
+  }
+
+  // 기록하기 --------------------------------------------------------------
+  const blobUrl = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
+  async function shrink(file, max, q) {
+    const src = await blobUrl(file), img = new Image(); img.src = src; await img.decode();
+    const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q);
+  }
+  function edit(p) {
+    const b = { ...(p.body || {}) }, photos = (p.photos || []).map(f => ({ ...f })), gone = [];
+    const d = dlg(`<form class="ed"><h2>${p.id ? '기록 고치기' : '토의 결과 기록하기'}</h2>
+      <div class="two"><label>모둠<select name="grp">${range().map(n => `<option ${n === p.grp ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label>토의한 주제<select name="topic" required><option value="">주제를 골라 주세요</option>${B.topics.map(t => `<option value="${t.id}" ${t.id === p.topic ? 'selected' : ''}>${t.ord}. ${esc(t.title)}</option>`).join('')}</select></label></div>
+      <p class="muted q" id="tq"></p>
+      <fieldset><legend>1. 8절지 사진</legend><div class="thumbs" id="ph"></div>
+        <div class="row"><label class="btn line small file">사진 올리기<input type="file" accept="image/*" multiple hidden id="pf"></label><button type="button" class="btn lamp small" id="ocr">사진에서 글자 읽어 채우기</button></div>
+        <p class="muted small" id="om">8절지 전체가 보이게, 글씨가 읽힐 만큼 가까이 찍어 주세요. AI가 읽은 내용은 꼭 확인하고 고쳐 주세요.</p></fieldset>
+      <fieldset><legend>2. 토의 결과 정리</legend>${FIELDS.map(([k, l, ph]) => `<label>${l}<textarea name="${k}" rows="3" placeholder="${esc(ph)}" maxlength="4000">${esc(b[k] || '')}</textarea></label>`).join('')}
+        <label>포스트잇 의견 (한 줄에 하나)<textarea name="notes" rows="5" maxlength="12000">${esc(b.notes || '')}</textarea></label></fieldset>
+      <div class="row"><button class="btn">저장하기</button><button type="button" class="btn line" data-x>취소</button></div><p class="err" role="alert"></p></form>`, 'wide');
+    const f = $('form', d), tq = $('#tq', d), om = $('#om', d);
+    const showQ = () => { const t = T(f.topic.value); tq.innerHTML = t ? `핵심 질문: ${esc(t.question)} <button type="button" class="link" id="seecard">카드 보기</button>` : ''; const s = $('#seecard', d); if (s) s.onclick = () => cardDlg(t); };
+    f.topic.onchange = showQ; showQ();
+    const drawPh = () => { $('#ph', d).innerHTML = photos.map((x, i) => `<span class="ph"><img src="${x.thumb}" alt="8절지 사진 ${i + 1}"><button type="button" data-rm="${i}" aria-label="사진 ${i + 1} 빼기">×</button></span>`).join(''); $$('[data-rm]', d).forEach(x => x.onclick = () => { const [r] = photos.splice(+x.dataset.rm, 1); if (r.id) gone.push(r.id); drawPh(); }); };
+    drawPh();
+    $('#pf', d).onchange = async e => {
+      const fs = [...e.target.files]; e.target.value = '';
+      if (photos.length + fs.length > 6) return om.textContent = '사진은 6장까지 올릴 수 있습니다.';
+      om.textContent = '사진을 줄이는 중입니다.';
+      try { for (const x of fs) photos.push({ data: await shrink(x, 2000, .85), thumb: await shrink(x, 420, .72) }); om.textContent = '사진을 넣었습니다. ‘사진에서 글자 읽어 채우기’를 누르면 아래 칸이 채워집니다.'; } catch (x) { om.textContent = '사진을 읽지 못했습니다. 다른 사진으로 해 주세요.'; }
+      drawPh();
+    };
+    $('#ocr', d).onclick = async e => {
+      const btn = e.target; if (!photos.length) return om.textContent = '먼저 8절지 사진을 올려 주세요.';
+      btn.disabled = true; om.textContent = 'AI가 사진을 읽고 있습니다. 30초쯤 걸릴 수 있습니다.';
+      try {
+        const imgs = []; for (const x of photos) imgs.push(x.data || await call('mc_photo', { id: x.id }));
+        const t = T(f.topic.value), r = await API.ai({ mode: 'ocr', code, topic: t ? `${t.title} / 핵심 질문: ${t.question}` : '', images: imgs.slice(0, 4) });
+        const put = (k, v) => { v = Array.isArray(v) ? v.join('\n') : String(v || '').trim(); if (!v) return 0; const el = f[k]; if (el.value.trim() && el.value.trim() !== v) el.value = el.value.trim() + '\n' + v; else el.value = v; return 1; };
+        const n = ['agree', 'minor', 'cond', 'more', 'notes'].reduce((s, k) => s + put(k, r[k]), 0);
+        om.textContent = n ? '사진에서 읽은 내용을 칸에 넣었습니다. 잘못 읽은 글자가 없는지 확인하고 고쳐 주세요.' : '사진에서 글자를 찾지 못했습니다. 더 가까이 다시 찍어 보세요.';
+      } catch (x) { om.textContent = x.message; }
+      btn.disabled = false;
+    };
+    f.onsubmit = async e => {
+      e.preventDefault(); const err = $('.err', d), sb = $('button:not([type])', f);
+      if (!f.topic.value) return err.textContent = '토의한 주제를 골라 주세요.';
+      const body = {}; ['agree', 'minor', 'cond', 'more', 'notes'].forEach(k => { const v = f[k].value.trim(); if (v) body[k] = v; });
+      sb.disabled = true; err.textContent = '저장하는 중입니다.';
+      try {
+        const id = await call('mc_post_save', { id: p.id || null, grp: +f.grp.value, topic: f.topic.value, body });
+        for (const g of gone) await call('mc_photo_del', { id: g });
+        const add = photos.filter(x => !x.id);
+        for (let i = 0; i < add.length; i++) { err.textContent = `사진을 올리는 중입니다. (${i + 1}/${add.length})`; await call('mc_photo_add', { post: id, thumb: add[i].thumb, data: add[i].data }); }
+        d.close(); if (!mine) { mine = +f.grp.value; store.set('maean.council.grp', mine); } await refresh();
+      } catch (x) { err.textContent = x.message; sb.disabled = false; if (/지운 기록/.test(x.message)) { d.close(); refresh(); } }
+    };
+  }
+
+  // 주제별 모아 보기 ---------------------------------------------------------
+  function topic(v) {
+    const used = B.topics.filter(t => B.posts.some(p => p.topic === t.id));
+    v.innerHTML = `<div class="row tsel"><select id="ts"><option value="">모든 주제 (${B.posts.length}개 기록)</option>${B.topics.map(t => { const n = B.posts.filter(p => p.topic === t.id).length; return `<option value="${t.id}" ${t.id === byTopic ? 'selected' : ''}>${t.ord}. ${esc(t.title)} (${n})</option>`; }).join('')}</select><button class="btn line small" id="pr">인쇄하기</button></div>
+      ${(byTopic ? B.topics.filter(t => t.id === byTopic) : used).map(t => { const ps = B.posts.filter(p => p.topic === t.id).sort((a, b) => a.grp - b.grp);
+        return `<section class="tsec" style="--h:${hue(t.id)}"><h2>${t.ord}. ${esc(t.title)} <span class="muted">${ps.length}개 모둠</span></h2><p class="muted">핵심 질문: ${esc(t.question)}</p>
+        ${ps.length ? `<div class="tgrid">${ps.map(p => `<article class="tcard" data-post="${p.id}" tabindex="0"><h3>${p.grp}모둠 <span class="muted small">${esc(B.members[p.grp] || '')}</span></h3>${FIELDS.map(([k, l]) => p.body[k] ? `<h4>${l}</h4><p>${text(p.body[k])}</p>` : '').join('')}${p.photos.length ? `<div class="thumbs">${p.photos.map(f => `<img src="${f.thumb}" alt="8절지 사진">`).join('')}</div>` : ''}</article>`).join('')}</div>` : '<p class="muted">아직 이 주제를 기록한 모둠이 없습니다.</p>'}</section>`; }).join('') || '<p class="muted">아직 기록이 없습니다.</p>'}`;
+    $('#ts').onchange = e => { byTopic = e.target.value; draw(); };
+    $('#pr').onclick = () => print();
+    bindPosts(v);
+  }
+
+  // 토의 카드 ---------------------------------------------------------------
+  const cardHtml = t => `<article class="card-full"><p class="area">${esc(t.area || '')}</p><h2>${t.ord}. ${esc(t.title)}</h2><p class="kq"><b>핵심 질문</b> ${esc(t.question)}</p>${md(t.body)}</article>`;
+  const cardDlg = t => { const d = dlg(cardHtml(t) + '<div class="row"><button class="btn line" data-x>닫기</button></div>', 'wide'); };
+  function cards(v) {
+    if (!cardSel || !T(cardSel)) cardSel = (B.topics[0] || {}).id || '';
+    v.innerHTML = `<div class="cards"><nav class="clist">${B.topics.map(t => `<button data-c="${t.id}" aria-current="${t.id === cardSel}"><b>${t.ord}</b> ${esc(t.title)}</button>`).join('')}</nav><div class="cbody">${T(cardSel) ? cardHtml(T(cardSel)) : '<p class="muted">토의 카드가 없습니다.</p>'}</div></div>`;
+    $$('[data-c]', v).forEach(b => b.onclick = () => { cardSel = b.dataset.c; draw(); });
+  }
+
+  // 보고 자료 --------------------------------------------------------------
+  let pdfUrl = '', pdfAt = '';
+  async function slides(v) {
+    const f = (B.files || {}).slides;
+    if (!f) return v.innerHTML = '<p class="muted cn-help">설문 결과 보고 자료가 아직 올라오지 않았습니다.</p>';
+    v.innerHTML = `<div class="row"><span class="muted">${esc(f.name)}</span><a class="btn line small" id="nw" target="_blank" rel="noopener" hidden>새 창에서 크게 보기</a></div><p class="muted" id="sm">자료를 불러오는 중입니다.</p><iframe id="sf" title="설문 결과 보고 자료" hidden></iframe>`;
+    try {
+      if (!pdfUrl || pdfAt !== f.at) { const x = await call('mc_file', { k: 'slides' }); const bin = atob(x.data.split(',').pop()), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); if (pdfUrl) URL.revokeObjectURL(pdfUrl); pdfUrl = URL.createObjectURL(new Blob([u], { type: x.mime || 'application/pdf' })); pdfAt = f.at; }
+      if (tab !== 'slides') return;
+      $('#sf').src = pdfUrl; $('#sf').hidden = false; $('#nw').href = pdfUrl; $('#nw').hidden = false; $('#sm').remove();
+    } catch (e) { $('#sm').textContent = e.message; }
+  }
+
+  // 관리 ------------------------------------------------------------------
+  function adminTab(v) {
+    const open = B.open === true || B.open === 'true';
+    v.innerHTML = `<div class="adm-c">
+      <section><h2>기록판 열기</h2><p>${open ? '<b>열려 있습니다.</b> 입장 코드가 든 주소로 선생님들이 들어올 수 있습니다.' : '<b>닫혀 있습니다.</b> 관리자만 볼 수 있습니다.'}</p>
+        <div class="row"><button class="btn ${open ? 'line' : ''}" id="op">${open ? '닫기' : '열기'}</button></div>
+        <p class="muted">선생님용 주소: 성찰 앱 주소의 <code>index.html</code> 자리에 <code>council.html</code>을 넣은 주소입니다. 예) .../reflection/council.html#c=입장코드</p></section>
+      <section><h2>모둠 수</h2><div class="row"><select id="gn">${Array.from({ length: 20 }, (_, i) => i + 1).map(n => `<option ${n === B.groups ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="muted">모둠</span></div></section>
+      <section><h2>토의 카드 바꾸기</h2><p class="muted">토의 카드 한글(hwpx) 파일을 올리면 카드를 읽어 토의 주제를 바꿉니다. 성찰 앱 관리자 화면의 토의 주제도 함께 바뀝니다. 바꾸기 전에 미리 보여 드립니다.</p>
+        <label class="btn line small file">한글 파일 고르기<input type="file" accept=".hwpx" hidden id="hx"></label></section>
+      <section><h2>설문 결과 보고 자료</h2><p class="muted">슬라이드를 PDF로 내보내 올려 주세요. (슬라이드 화면 오른쪽 위 Share › Export › PDF)</p>${B.files.slides ? `<p>지금 자료: ${esc(B.files.slides.name)}</p>` : ''}
+        <div class="row"><label class="btn line small file">PDF 올리기<input type="file" accept="application/pdf" hidden id="sp"></label>${B.files.slides ? '<button class="link muted" id="sx">자료 내리기</button>' : ''}</div><p class="muted" id="spm"></p></section>
+      <section><h2>토의 결과 내려받기</h2><div class="row"><button class="btn line small" id="ex1">주제별 정리 글 복사</button><button class="btn line small" id="ex2">엑셀용 파일(CSV)</button></div></section></div>`;
+    $('#op').onclick = async () => { try { await call('mc_admin_set', { key: 'council_open', val: !open }); refresh(); } catch (e) { note(e.message); } };
+    $('#gn').onchange = async e => { try { await call('mc_admin_set', { key: 'council_groups', val: +e.target.value }); refresh(); } catch (x) { note(x.message); } };
+    $('#hx').onchange = e => upCards(e.target.files[0]);
+    $('#sp').onchange = async e => { const fl = e.target.files[0], m = $('#spm'); if (!fl) return; if (fl.size > 20e6) return m.textContent = '20MB보다 작은 PDF로 올려 주세요.'; m.textContent = '올리는 중입니다.'; try { await call('mc_admin_file', { k: 'slides', name: fl.name, mime: 'application/pdf', data: await blobUrl(fl) }); pdfAt = ''; await refresh(); } catch (x) { m.textContent = x.message; } };
+    const sx = $('#sx'); if (sx) sx.onclick = async () => { if (!await sure('보고 자료를 내릴까요?', '내리기')) return; await call('mc_admin_file', { k: 'slides', name: '', mime: '', data: '' }); refresh(); };
+    $('#ex1').onclick = async e => { const s = B.topics.map(t => { const ps = B.posts.filter(p => p.topic === t.id).sort((a, b) => a.grp - b.grp); return ps.length ? `## ${t.ord}. ${t.title}\n\n${ps.map(p => `### ${p.grp}모둠${B.members[p.grp] ? ` (${B.members[p.grp]})` : ''}\n\n${FIELDS.map(([k, l]) => p.body[k] ? `**${l}**\n${p.body[k]}\n` : '').join('\n')}`).join('\n')}` : ''; }).filter(Boolean).join('\n\n---\n\n'); try { await navigator.clipboard.writeText(s); e.target.textContent = '복사했습니다'; } catch (x) { dlg(`<textarea style="min-height:300px;width:100%">${esc(s)}</textarea><div class="row"><button class="btn line" data-x>닫기</button></div>`, 'wide'); } };
+    $('#ex2').onclick = () => { const q = s => '"' + String(s || '').replace(/"/g, '""') + '"', rows = [['주제 번호', '주제', '모둠', '참여', ...FIELDS.map(f => f[1]), '포스트잇 의견', '기록 시각'], ...B.posts.map(p => { const t = T(p.topic) || {}; return [t.ord || '', t.title || '', p.grp, B.members[p.grp] || '', ...FIELDS.map(f => p.body[f[0]]), p.body.notes, new Date(p.at).toLocaleString('ko-KR')]; })]; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = '성찰협의회_토의결과.csv'; a.click(); };
+  }
+  async function upCards(file) {
+    if (!file) return;
+    try {
+      if (!window.JSZip) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'assets/vendor/jszip.min.js'; s.onload = ok; s.onerror = no; document.head.append(s); });
+      const { topics, warn } = await Cards.parse(await file.arrayBuffer());
+      const old = (await call('mr_admin_all', {})).topics, { rows, hide } = Cards.plan(old, topics);
+      const tag = { same: '그대로', renamed: '제목 바뀜', new: '새 주제' };
+      const d = dlg(`<h2>토의 카드 ${rows.length}개를 읽었습니다</h2>${warn.length ? `<ul class="err">${warn.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+        <ol class="plan">${rows.map(r => `<li><b>${r.ord}. ${esc(r.title)}</b> <span class="tag ${r._was}">${tag[r._was]}</span>${r._was === 'renamed' ? `<br><span class="muted small">이전: ${esc(r._old)}</span>` : ''}<br><span class="muted small">${esc(r.area)} · 핵심 질문: ${esc(r.question || '(없음)')}</span></li>`).join('')}</ol>
+        ${hide.length ? `<p>새 파일에 없는 주제 ${hide.length}개는 숨깁니다(지우지 않음): ${hide.map(h => esc(h.title)).join(', ')}</p>` : ''}
+        <p class="muted">이미 기록된 토의 결과는 같은 주제에 그대로 남습니다.</p><div class="row"><button class="btn" data-y ${rows.length ? '' : 'disabled'}>이대로 바꾸기</button><button class="btn line" data-x>취소</button></div><p class="err"></p>`, 'wide');
+      $('[data-y]', d).onclick = async () => { try { await call('mr_admin_put', { kind: 'topics', rows: [...rows.map(({ _was, _old, ...r }) => r), ...hide] }); d.close(); await refresh(); note(`토의 카드 ${rows.length}개로 바꿨습니다.`); } catch (x) { $('.err:last-child', d).textContent = x.message; } };
+    } catch (e) { note('카드를 읽지 못했습니다. ' + e.message); }
+  }
+
+  window.addEventListener('hashchange', () => { if (location.hash === '#admin') admin(); });
+  start().then(poll);
+})();

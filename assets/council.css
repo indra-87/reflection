@@ -1,0 +1,76 @@
+/* 성찰 협의회 기록판 */
+body.cn{background:#fbf7ee;font-size:16px}
+.cn .muted{color:var(--soft)}.cn .small{font-size:14px}.cn .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+.cn .txt,.cn textarea,.cn select{width:100%;border:1.5px solid #b9c7d8;border-radius:10px;background:#fff;padding:.55em .7em;line-height:1.5}
+.cn textarea{resize:vertical}.cn select{width:auto}
+.cn-gate{max-width:440px;margin:12vh auto 0;padding:0 22px;text-align:center}.cn-gate h1{font-size:34px}.cn-gate p{margin-top:.4em}
+.cn-gate form{display:grid;gap:12px;margin-top:22px;justify-items:center}.cn-gate label{width:100%}
+.cn-top{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;padding:10px 22px 0;background:rgba(251,247,238,.96);border-bottom:1px solid #e2dccd}
+.cn-top h1{font-size:22px;flex:1 1 auto}.cn-top h1 span{font:16px var(--sans);color:var(--soft);margin-left:6px}
+.cn-top .mine{font-size:15px;color:var(--soft)}.cn-top .mine select{margin-left:6px;font-weight:700;color:var(--ink)}
+.cn-tabs{flex:1 0 100%;display:flex;gap:4px;overflow-x:auto}
+.cn-tabs button{border:0;background:none;padding:9px 16px;border-bottom:3px solid transparent;font-weight:700;color:var(--soft);white-space:nowrap}
+.cn-tabs button[aria-selected=true]{color:#26336b;border-color:#f0a63a}
+.cn-warn{margin:12px 22px 0;padding:10px 14px;border-radius:10px;background:#fde6a6;color:#4a3208}
+.cn-help{margin:14px 22px 0;color:var(--soft)}
+#v{padding-bottom:40px}
+
+/* 모둠 기록판: 패들렛처럼 모둠마다 세로 칸 */
+.board{display:flex;gap:14px;overflow-x:auto;padding:16px 22px 24px;align-items:flex-start;scroll-snap-type:x proximity}
+.col{flex:0 0 290px;scroll-snap-align:start;background:#f1ece0;border-radius:16px;padding:12px;display:grid;gap:10px}
+.col.me{background:#e4eef9;box-shadow:0 0 0 2px #7fa3d1 inset}
+.colhead{display:grid;gap:6px}.colhead h2{font-size:22px}
+.col.me .colhead h2::after{content:" · 이 노트북";font:14px var(--sans);color:#2f5d9b}
+.who{border:1px dashed #b9b09a;border-radius:10px;background:rgba(255,255,255,.6);padding:6px 10px;text-align:left;font-size:14px;line-height:1.45}
+.who:hover{background:#fff}.add{width:100%}
+.empty{font-size:14px;text-align:center;padding:10px 0}
+.post{background:#fff;border-radius:12px;padding:10px 12px;box-shadow:0 1px 3px rgba(40,40,30,.12);border-top:6px solid hsl(var(--h) 55% 72%);cursor:pointer;display:grid;gap:6px}
+.post:hover,.post:focus{box-shadow:0 3px 10px rgba(40,40,30,.18)}
+.chip{display:inline-block;justify-self:start;background:hsl(var(--h,210) 60% 92%);color:hsl(var(--h,210) 45% 26%);border-radius:8px;padding:2px 8px;font-size:13.5px;font-weight:700;line-height:1.4}
+.post .lead{font-size:15px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.post .gno{font-size:14px}
+.thumbs{display:flex;gap:6px;flex-wrap:wrap}.thumbs img{width:76px;height:58px;object-fit:cover;border-radius:6px;border:1px solid #ddd}
+.thumbs.big img{width:150px;height:112px}.thumbs.big button{border:0;padding:0;background:none}
+.ph{position:relative}.ph button{position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;border:0;background:#a8322a;color:#fff;line-height:1}
+
+/* 대화상자 */
+.cn dialog{border:0;border-radius:18px;padding:22px 24px;max-width:min(560px,94vw);width:100%;max-height:92vh;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.cn dialog.wide{max-width:min(880px,96vw)}.cn dialog::backdrop{background:rgba(20,29,58,.45)}
+.cn dialog h2{font-size:24px;margin-bottom:6px}.cn dialog h3{font-size:16px;margin:14px 0 4px;color:#26336b}
+.cn dialog p{line-height:1.65}
+.vhead{border-left:6px solid hsl(var(--h) 55% 65%);padding-left:12px;margin-bottom:12px}
+.ed{display:grid;gap:12px}.ed .two{display:grid;grid-template-columns:120px 1fr;gap:12px}.ed .two select{width:100%}
+.ed fieldset{border:1.5px solid #e0d8c6;border-radius:14px;padding:10px 14px 14px;display:grid;gap:10px}.ed legend{font-weight:700;padding:0 6px;color:#26336b}
+.ed label{display:grid;gap:4px;font-weight:700;font-size:15px}.ed label textarea{font-weight:400}
+.ed .q{margin-top:-4px}.file{cursor:pointer}
+.photo img.full{width:100%;height:auto;border-radius:8px}
+details summary{cursor:pointer;margin-top:14px;font-weight:700;color:#26336b}
+
+/* 주제별 */
+.tsel{margin:14px 22px 0}.tsel select{max-width:100%}
+.tsec{margin:18px 22px 0;padding:16px 18px;background:#fff;border-radius:16px;border-left:8px solid hsl(var(--h) 55% 70%)}
+.tsec h2{font-size:22px}.tsec h2 span{font:15px var(--sans)}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px;margin-top:12px}
+.tcard{background:#faf7f0;border-radius:12px;padding:12px 14px;cursor:pointer}.tcard h3{font-size:18px}.tcard h4{font-size:14px;margin-top:8px;color:#26336b}.tcard p{font-size:15px;line-height:1.55}
+
+/* 토의 카드 */
+.cards{display:grid;grid-template-columns:280px 1fr;gap:18px;padding:16px 22px}
+.clist{display:grid;gap:4px;align-content:start;position:sticky;top:110px}
+.clist button{text-align:left;border:0;border-radius:10px;background:none;padding:8px 10px;line-height:1.45}
+.clist button b{display:inline-block;width:1.6em;color:#b8741a}.clist button[aria-current=true]{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.1);font-weight:700}
+.card-full{background:#fff;border-radius:16px;padding:22px 26px;line-height:1.7}
+.card-full .area{color:#b8741a;font-weight:700;font-size:14px}.card-full h2{font-size:26px}.card-full .kq{margin:10px 0 6px;padding:10px 14px;background:#fdf2d6;border-radius:10px}
+.card-full h4{margin:18px 0 6px;font-size:17px;color:#26336b}.card-full ul,.card-full ol{padding-left:1.3em}.card-full p{margin:6px 0}
+.card-full .tbl{overflow-x:auto;margin:8px 0}.card-full table{border-collapse:collapse;font-size:14.5px;min-width:100%}
+.card-full th,.card-full td{border:1px solid #d8d2c2;padding:5px 8px;text-align:left;vertical-align:top}.card-full th{background:#eef3f9}
+@media(max-width:760px){.cards{grid-template-columns:1fr}.clist{position:static}}
+
+/* 보고 자료 */
+#sf{display:block;width:calc(100% - 44px);height:calc(100vh - 170px);margin:10px 22px 0;border:1px solid #ddd;border-radius:10px;background:#fff}
+#v>.row{margin:14px 22px 0}#sm{margin:14px 22px}
+
+/* 관리 */
+.adm-c{display:grid;gap:14px;padding:16px 22px;max-width:820px}.adm-c section{background:#fff;border-radius:14px;padding:14px 18px}.adm-c h2{font-size:20px}
+.plan{padding-left:1.4em;display:grid;gap:8px;margin:10px 0}.tag{font-size:12.5px;border-radius:6px;padding:1px 6px;background:#e6efe3}.tag.renamed{background:#fde6a6}.tag.new{background:#d6e6f7}
+
+@media print{.cn-top,.tsel,.cn-help{display:none}.tsec{break-inside:avoid-page;border:1px solid #ccc}.tcard{break-inside:avoid}body.cn{background:#fff}}
