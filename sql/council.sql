@@ -52,7 +52,7 @@ declare r uuid;
 begin
   perform maean_review.c_who(code);
   if length(body::text) > 40000 or grp < 1 or grp > 30 then raise exception 'TOO_LONG'; end if;
-  if not exists (select 1 from maean_review.topics t where t.id = mc_post_save.topic) then raise exception 'NO_TOPIC'; end if;
+  if mc_post_save.topic <> 'free' and not exists (select 1 from maean_review.topics t where t.id = mc_post_save.topic) then raise exception 'NO_TOPIC'; end if;   -- free: 자유 주제(제목은 body.ftitle)
   if mc_post_save.id is null then
     insert into maean_review.c_posts (grp, topic, body) values (mc_post_save.grp, mc_post_save.topic, mc_post_save.body) returning c_posts.id into r;
   else
@@ -145,3 +145,15 @@ begin
 end $$;
 revoke all on function public.mc_stamp(text) from public;
 grant execute on function public.mc_stamp(text) to anon, authenticated;
+
+-- 기록을 다른 모둠으로 옮기기
+create or replace function public.mc_post_move(code text, id uuid, grp int) returns boolean language plpgsql security definer set search_path = '' as $$
+begin
+  perform maean_review.c_who(code);
+  if grp < 1 or grp > 30 then raise exception 'TOO_LONG'; end if;
+  update maean_review.c_posts p set grp = mc_post_move.grp, at = now() where p.id = mc_post_move.id;
+  if not found then raise exception 'GONE'; end if;
+  return true;
+end $$;
+revoke all on function public.mc_post_move(text, uuid, int) from public;
+grant execute on function public.mc_post_move(text, uuid, int) to anon, authenticated;

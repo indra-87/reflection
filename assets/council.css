@@ -7,7 +7,7 @@ body.cn{background:#fbf7ee;font-size:16px}
 .cn-gate form{display:grid;gap:12px;margin-top:22px;justify-items:center}.cn-gate label{width:100%}
 .cn-top{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;padding:10px 22px 0;background:rgba(251,247,238,.96);border-bottom:1px solid #e2dccd}
 .cn-top h1{font-size:22px;flex:1 1 auto}.cn-top h1 span{font:16px var(--sans);color:var(--soft);margin-left:6px}
-.cn-top .mine{font-size:15px;color:var(--soft)}.cn-top .mine select{margin-left:6px;font-weight:700;color:var(--ink)}
+.cn-top .tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.cn-top .mine{font-size:15px;color:var(--soft)}.cn-top .mine b{color:var(--ink)}
 .cn-tabs{flex:1 0 100%;display:flex;gap:4px;overflow-x:auto}
 .cn-tabs button{border:0;background:none;padding:9px 16px;border-bottom:3px solid transparent;font-weight:700;color:var(--soft);white-space:nowrap}
 .cn-tabs button[aria-selected=true]{color:#26336b;border-color:#f0a63a}
@@ -31,7 +31,8 @@ body.cn{background:#fbf7ee;font-size:16px}
 .post .gno{font-size:14px}
 .thumbs{display:flex;gap:6px;flex-wrap:wrap}.thumbs img{width:76px;height:58px;object-fit:cover;border-radius:6px;border:1px solid #ddd}
 .thumbs.big img{width:150px;height:112px}.thumbs.big button{border:0;padding:0;background:none}
-.ph{position:relative}.ph button{position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;border:0;background:#a8322a;color:#fff;line-height:1}
+.ph{position:relative}.ph .zi{border:0;padding:0;background:none;cursor:zoom-in;display:block}
+.ph .rm,.ph .rt{position:absolute;width:26px;height:26px;border-radius:50%;border:0;color:#fff;line-height:1;font-size:15px}.ph .rm{top:-7px;right:-7px;background:#a8322a}.ph .rt{bottom:-7px;right:-7px;background:#2f5d9b}
 
 /* 대화상자 */
 .cn dialog{border:0;border-radius:18px;padding:22px 24px;max-width:min(560px,94vw);width:100%;max-height:92vh;box-shadow:0 10px 40px rgba(0,0,0,.25)}
@@ -87,3 +88,16 @@ details summary{cursor:pointer;margin-top:14px;font-weight:700;color:#26336b}
   .cn dialog{padding:16px;margin:0;inset:0;max-width:100vw;width:100vw;max-height:100dvh;height:100dvh;border-radius:0}
   .ed .two{grid-template-columns:1fr}.cn-help{margin:10px 12px 0}
 }
+
+/* 끌어서 옮기기, 옮기기 고르기 */
+.post[draggable]{cursor:grab}.post.drag{opacity:.45}.col.drop{box-shadow:0 0 0 3px #2f5d9b inset;background:#e4eef9}
+.mv{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--soft);margin-left:auto}
+.ftt{font-weight:700;margin:0 0 4px}.center{text-align:center}
+/* 사진 크게 보기 */
+dialog.zoom{width:min(96vw,1400px);max-width:96vw;max-height:96vh;padding:12px}
+.zoom .zbox{max-height:calc(96vh - 90px);overflow:auto;text-align:center}
+.zoom .zbox img{max-width:100%;max-height:calc(96vh - 100px);object-fit:contain;cursor:zoom-in;border-radius:6px}
+.zoom.actual .zbox img{max-width:none;max-height:none;cursor:zoom-out}
+.zoom .zrow{justify-content:space-between;margin-top:8px}
+@media(max-width:640px){.cn-top .tools{width:100%}.mv{margin-left:0}}
+.jump{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 12px 0}.jump button{min-width:38px;height:38px;border-radius:10px;border:1px solid #c9d4e2;background:#fff;font-weight:700}
