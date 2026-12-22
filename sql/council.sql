@@ -8,7 +8,7 @@ create table if not exists maean_review.c_files  (k text primary key, name text 
 create index if not exists c_photos_post on maean_review.c_photos (post);
 alter table maean_review.c_groups enable row level security; alter table maean_review.c_posts enable row level security;
 alter table maean_review.c_photos enable row level security; alter table maean_review.c_files enable row level security;
-insert into maean_review.settings values ('council_open', 'false'), ('council_groups', '10') on conflict (k) do nothing;
+insert into maean_review.settings values ('council_open', 'false'), ('council_groups', '10'), ('council_plan', '{}') on conflict (k) do nothing;
 
 -- 선생님 코드 또는 관리자 로그인 중 하나면 통과. 관리자이면 true.
 create or replace function maean_review.c_who(c text) returns boolean language plpgsql set search_path = '' as $$
@@ -30,6 +30,7 @@ begin
     'admin', adm,
     'open', (select v from maean_review.settings where k = 'council_open'),
     'groups', (select v from maean_review.settings where k = 'council_groups'),
+    'plan', coalesce((select v from maean_review.settings where k = 'council_plan'), '{}'),
     'topics', coalesce((select jsonb_agg(data order by (data->>'ord')::numeric) from maean_review.topics where coalesce((data->>'active')::boolean, true)), '[]'),
     'members', coalesce((select jsonb_object_agg(no, members) from maean_review.c_groups), '{}'),
     'posts', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'grp', p.grp, 'topic', p.topic, 'body', p.body, 'at', p.at,
@@ -111,8 +112,9 @@ end $$;
 create or replace function public.mc_admin_set(code text, key text, val jsonb) returns boolean language plpgsql security definer set search_path = '' as $$
 begin
   perform maean_review.need(code, 'admin');
-  if key not in ('council_open', 'council_groups') then raise exception 'BAD_KIND'; end if;
-  update maean_review.settings set v = val where settings.k = key;
+  if key not in ('council_open', 'council_groups', 'council_plan') then raise exception 'BAD_KIND'; end if;
+  if length(val::text) > 20000 then raise exception 'TOO_LONG'; end if;
+  insert into maean_review.settings (k, v) values (key, val) on conflict (k) do update set v = excluded.v;   -- council_plan: 모둠별 필수·추천 주제 {"1":{"req":[주제id],"rec":[주제id]}}
   return true;
 end $$;
 

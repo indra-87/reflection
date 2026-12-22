@@ -102,3 +102,8 @@ dialog.zoom{width:min(96vw,1400px);max-width:96vw;max-height:96vh;padding:12px}
 @media(max-width:640px){.cn-top .tools{width:100%}.mv{margin-left:0}}
 .jump{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 12px 0}.jump button{min-width:38px;height:38px;border-radius:10px;border:1px solid #c9d4e2;background:#fff;font-weight:700}
 .cn-tabs .tablink{padding:9px 16px;border-bottom:3px solid transparent;font-weight:700;color:#2f5d9b;white-space:nowrap;text-decoration:none}.cn-tabs .tablink:hover{text-decoration:underline}
+/* 모둠별 필수·추천 주제 */
+.plan{list-style:none;margin:4px 0 6px;padding:0;display:grid;gap:3px;font-size:13px;line-height:1.4}
+.plan li{display:flex;gap:6px;align-items:flex-start}.plan .tag{flex:none;font-size:11px;font-weight:700;border-radius:999px;padding:1px 7px;margin-top:1px}
+.plan .req .tag{background:#26336b;color:#fff}.plan .rec{color:var(--soft)}.plan .rec .tag{background:#fff4dc;color:#8a4e0c;border:1px solid #f0c77a}
+.plan-ed{border-collapse:collapse;margin:6px 0}.plan-ed th,.plan-ed td{padding:4px 6px;text-align:left}.plan-ed .txt{width:160px}
