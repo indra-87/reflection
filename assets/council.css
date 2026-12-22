@@ -101,3 +101,4 @@ dialog.zoom{width:min(96vw,1400px);max-width:96vw;max-height:96vh;padding:12px}
 .zoom .zrow{justify-content:space-between;margin-top:8px}
 @media(max-width:640px){.cn-top .tools{width:100%}.mv{margin-left:0}}
 .jump{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 12px 0}.jump button{min-width:38px;height:38px;border-radius:10px;border:1px solid #c9d4e2;background:#fff;font-weight:700}
+.cn-tabs .tablink{padding:9px 16px;border-bottom:3px solid transparent;font-weight:700;color:#2f5d9b;white-space:nowrap;text-decoration:none}.cn-tabs .tablink:hover{text-decoration:underline}

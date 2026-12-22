@@ -62,12 +62,13 @@
   function poll() { clearInterval(timer); timer = setInterval(check, 4000); document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); }); }
 
   // 화면 ----------------------------------------------------------------
+  const HAKSA = 'https://indra-87.github.io/haksa-calendar/';   // 토의 주제 2(학사일정)용 편성 프로그램
   const TABS = { board: '모둠 기록판', topic: '주제별 모아 보기', cards: '토의 카드', slides: '설문 결과 보고 자료' };
   function draw() {
     const tabs = { ...TABS, ...(B.admin ? { admin: '관리' } : {}) };
     app.innerHTML = `<header class="cn-top"><h1>2027 교육과정 성찰 협의회 <span>모둠 토의 기록판</span></h1>
       <div class="tools">${mine ? `<span class="mine">이 노트북: <b>${mine}모둠</b></span>` : ''}<button class="btn small" id="join">휴대폰으로 들어오기 (QR)</button>${touch && !mine ? '' : `<button class="link small muted" id="setg">${mine ? '바꾸기' : '이 노트북 모둠 정하기'}</button>`}</div>
-      <nav class="cn-tabs" role="tablist">${Object.entries(tabs).map(([k, v]) => `<button role="tab" aria-selected="${k === tab}" data-tab="${k}">${v}</button>`).join('')}</nav></header>
+      <nav class="cn-tabs" role="tablist">${Object.entries(tabs).map(([k, v]) => `<button role="tab" aria-selected="${k === tab}" data-tab="${k}">${v}</button>`).join('')}<a class="tablink" href="${HAKSA}" target="_blank" rel="noopener" title="새 창에서 열립니다">학사일정 편성 ↗</a></nav></header>
       ${B.admin && !(B.open === true || B.open === 'true') ? '<p class="cn-warn">기록판이 닫혀 있어 선생님들은 아직 들어올 수 없습니다. 관리 탭에서 열어 주세요.</p>' : ''}
       <section id="v"></section>`;
     $('#join').onclick = qr;
