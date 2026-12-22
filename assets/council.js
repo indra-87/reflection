@@ -293,9 +293,10 @@
   const cardDlg = t => { const d = dlg(cardHtml(t) + '<div class="row"><button class="btn line" data-x>닫기</button></div>', 'wide'); };
   function cards(v) {
     if (!cardSel || !T(cardSel)) cardSel = (B.topics[0] || {}).id || '';
-    v.innerHTML = `<div class="row noprint"><button class="btn line small" id="hw">한글 파일(hwpx)로 내려받기</button></div><div class="cards"><nav class="clist">${B.topics.map(t => `<button data-c="${t.id}" aria-current="${t.id === cardSel}"><b>${no(t)}</b> ${esc(t.title)}</button>`).join('')}</nav><div class="cbody">${T(cardSel) ? cardHtml(T(cardSel)) : '<p class="muted">토의 카드가 없습니다.</p>'}</div></div>`;
+    v.innerHTML = `<div class="row noprint"><button class="btn line small" id="pp">인쇄·PDF 저장</button><button class="btn line small" id="hw">한글 파일(hwpx)로 내려받기</button></div><div class="cards"><nav class="clist">${B.topics.map(t => `<button data-c="${t.id}" aria-current="${t.id === cardSel}"><b>${no(t)}</b> ${esc(t.title)}</button>`).join('')}</nav><div class="cbody">${T(cardSel) ? cardHtml(T(cardSel)) : '<p class="muted">토의 카드가 없습니다.</p>'}</div></div>`;
     $$('[data-c]', v).forEach(b => b.onclick = () => { cardSel = b.dataset.c; draw(); });
     $('#hw', v).onclick = e => cardFile(B.topics, e.target);
+    $('#pp', v).onclick = async () => { try { await need(() => window.CardPdf, 'assets/cardpdf.js'); CardPdf.print(B.topics, { title: '2027학년도 교육과정 성찰 협의회 토의 카드' }); } catch (x) { note(x.message); } };
   }
 
   const need = (ok, src) => ok() ? Promise.resolve() : new Promise((y, n) => { const sc = document.createElement('script'); sc.src = src; sc.onload = y; sc.onerror = () => n(new Error('파일을 불러오지 못했습니다.')); document.head.append(sc); });
