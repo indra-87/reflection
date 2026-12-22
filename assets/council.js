@@ -1,5 +1,5 @@
 /* 2027 교육과정 성찰 협의회 기록판
-   모둠마다 노트북 한 대로 토의 결과를 기록합니다. 8절지 사진을 올리면 AI가 글자를 읽어 칸을 채워 줍니다.
+   모둠마다 노트북 한 대로 토의 결과를 기록합니다. 결과지 사진을 올리면 AI가 글자를 읽어 칸을 채워 줍니다.
    주소: council.html#c=입장코드 (선생님), council.html#admin (관리자, 성찰 앱과 같은 비밀번호) */
 (function () {
   const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)], { esc } = U;
@@ -21,7 +21,7 @@
   };
   const tname = id => { const t = T(id); return t ? `${no(t)}. ${t.title}` : id === FREE ? '자유 주제' : '(숨긴 주제)'; };
   const ptitle = p => p.topic === FREE ? `자유 주제: ${(p.body || {}).ftitle || '(제목 없음)'}` : tname(p.topic);
-  const FIELDS = [['agree', '① 많이 동의한 제안', '동의한 인원도 함께 적어 주세요. 예) 체육대회는 운동장에서 (7명 중 6명)'], ['minor', '② 소수 의견, 다른 의견', ''], ['cond', '③ 실행하려면 필요한 조건, 걱정되는 점', ''], ['more', '④ 부장회의에서 추가로 논의할 것', '']];
+  const FIELDS = [['agree', '① 많이 동의한 제안', '예) 체육대회는 학년군별로 나누어 운영'], ['minor', '② 소수 의견, 다른 의견', ''], ['cond', '③ 실행하려면 필요한 조건, 걱정되는 점', ''], ['more', '④ 부장회의에서 추가로 논의할 것', '']];
   const linkify = h => h.replace(/(https?:\/\/[^\s<)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
   const md = s => linkify(U.md(s));
   const text = s => esc(s || '').replace(/\n/g, '<br>');
@@ -88,7 +88,7 @@
   function postCard(p, withGroup) {
     const b = p.body || {};
     return `<article class="post" data-post="${p.id}" tabindex="0" ${touch ? '' : 'draggable="true"'} style="--h:${hue(p.topic)}"><div class="chip">${esc(ptitle(p))}</div>${withGroup ? `<b class="gno">${p.grp}모둠</b>` : ''}
-      ${p.photos.length ? `<div class="thumbs">${p.photos.slice(0, 3).map(f => `<img src="${f.thumb}" alt="8절지 사진">`).join('')}</div>` : ''}
+      ${p.photos.length ? `<div class="thumbs">${p.photos.slice(0, 3).map(f => `<img src="${f.thumb}" alt="결과지 사진">`).join('')}</div>` : ''}
       ${b.agree ? `<p class="lead">${text(b.agree).slice(0, 400)}</p>` : '<p class="muted">아직 정리한 내용이 없습니다.</p>'}
       <p class="muted small">${when(p.at)} 기록${b.notes ? ' · 포스트잇 의견 있음' : ''}</p></article>`;
   }
@@ -164,7 +164,7 @@
     if (!p) return;
     const b = p.body || {}, t = T(p.topic);
     const d = dlg(`<div class="vhead" style="--h:${hue(p.topic)}"><span class="chip">${p.grp}모둠</span><h2>${esc(ptitle(p))}</h2>${t ? `<p class="muted">핵심 질문: ${esc(t.question)}</p>` : ''}</div>
-      ${p.photos.length ? `<div class="thumbs big">${p.photos.map(f => `<button data-ph="${f.id}"><img src="${f.thumb}" alt="8절지 사진 크게 보기"></button>`).join('')}</div>` : ''}
+      ${p.photos.length ? `<div class="thumbs big">${p.photos.map(f => `<button data-ph="${f.id}"><img src="${f.thumb}" alt="결과지 사진 크게 보기"></button>`).join('')}</div>` : ''}
       ${FIELDS.map(([k, l]) => b[k] ? `<h3>${l}</h3><p>${text(b[k])}</p>` : '').join('')}
       ${b.notes ? `<details><summary>포스트잇 의견 (${b.notes.split('\n').filter(Boolean).length}개)</summary><p>${text(b.notes)}</p></details>` : ''}
       <div class="row"><button class="btn" data-ed>고치기</button><button class="btn line" data-x>닫기</button><label class="mv">다른 모둠으로 옮기기 <select data-mv><option value="">모둠 고르기</option>${range().filter(n => n !== p.grp).map(n => `<option value="${n}">${n}모둠</option>`).join('')}</select></label><button class="link muted" data-del>삭제</button></div>`, 'wide');
@@ -225,9 +225,9 @@
       <label>토의한 주제<select name="topic" required>${topicOpts(p.grp, p.topic)}</select></label></div>
       <label class="ft" hidden>자유 주제 제목<input class="txt" name="ftitle" maxlength="80" placeholder="토의한 주제를 짧게 적어 주세요" value="${esc(b.ftitle || '')}"></label>
       <p class="muted q" id="tq"></p>
-      <fieldset><legend>1. 8절지 사진</legend><div class="thumbs" id="ph"></div>
+      <fieldset><legend>1. 결과지 사진</legend><div class="thumbs" id="ph"></div>
         <div class="row">${touch ? '<label class="btn line small file">카메라로 찍기<input type="file" accept="image/*" capture="environment" hidden class="pf"></label>' : ''}<label class="btn line small file">${touch ? '사진 고르기' : '사진 올리기'}<input type="file" accept="image/*" multiple hidden class="pf"></label><button type="button" class="btn lamp small" id="ocr">사진에서 글자 읽어 채우기(선택)</button></div>
-        <p class="muted small" id="om">8절지 전체가 보이게, 글씨가 읽힐 만큼 가까이 찍어 주세요.<br>글자 인식 기능은 편의를 위한 기능입니다. 직접 입력하셔도 됩니다. AI가 읽은 내용은 꼭 확인하고 고쳐 주세요.</p></fieldset>
+        <p class="muted small" id="om">결과지 전체가 보이게, 글씨가 읽힐 만큼 가까이 찍어 주세요.<br>글자 인식 기능은 편의를 위한 기능입니다. 직접 입력하셔도 됩니다. AI가 읽은 내용은 꼭 확인하고 고쳐 주세요.</p></fieldset>
       <fieldset><legend>2. 토의 결과 정리</legend>${FIELDS.map(([k, l, ph]) => `<label>${l}<textarea name="${k}" rows="3" placeholder="${esc(ph)}" maxlength="4000">${esc(b[k] || '')}</textarea></label>`).join('')}
         <label>포스트잇 의견 (한 줄에 하나)<textarea name="notes" rows="5" maxlength="12000">${esc(b.notes || '')}</textarea></label></fieldset>
       <div class="row"><button class="btn">저장하기</button><button type="button" class="btn line" data-x>취소</button></div><p class="err" role="alert"></p></form>`, 'wide');
