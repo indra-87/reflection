@@ -54,6 +54,7 @@
       if (!x.text) continue;
       if (isCard(x)) { const m = x.text.match(/^(\d{1,2})\s*\.\s*(.+)$/); cur = { ord: +m[1], title: clean(m[2]), question: '', lines: [] }; cards.push(cur); continue; }
       if (!cur) continue;
+      if (!cur.lines.length && !cur.question && area[cur.ord] && x.text === clean(area[cur.ord])) continue;   // 카드 제목 아래 영역 표시
       let m;
       if (!cur.question && (m = x.text.match(/^핵심\s*질문\s*[:：]\s*(.+)$/))) { cur.question = m[1]; continue; }
       if (isSub(x)) { cur.lines.push('', '### ' + x.text, ''); continue; }

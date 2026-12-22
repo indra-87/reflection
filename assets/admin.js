@@ -131,9 +131,20 @@
     } catch (x) { note('카드를 읽지 못했습니다. ' + x.message); }
   }
   function topics(v) {
-    v.innerHTML = `<div class="noprint"><div class="row"><button class="btn" id="add">새 주제 추가하기</button><button class="btn line" id="pr">토의 카드 인쇄하기</button><button class="btn line" id="mdc">전체 글로 복사</button><label class="btn line">한글 카드 파일로 바꾸기<input type="file" accept=".hwpx" hidden id="hx"></label></div><p class="muted">토의 주제는 관리자만 볼 수 있습니다. ‘숨기기’를 누르면 인쇄물에서 빠집니다.</p>${A.topics.map((t, i) => `<div class="tp ${t.active ? '' : 'off'}"><div><b>${t.ord}. ${esc(t.title)}</b><p class="muted">${esc(t.area)}</p></div><button class="btn small line" data-a="up" data-i="${i}" ${i ? '' : 'disabled'} aria-label="위로 옮기기">위로</button><button class="btn small" data-a="ed" data-i="${i}">고치기</button><button class="btn small line" data-a="hide" data-i="${i}">${t.active ? '숨기기' : '보이기'}</button><button class="link muted" data-a="del" data-i="${i}">삭제</button></div>`).join('')}</div><div class="printonly">${A.topics.filter(t => t.active).map(t => `<div class="card body"><h2>${t.ord}. ${esc(t.title)}</h2><p><b>핵심 질문</b> ${esc(t.question)}</p>${md(t.body)}</div>`).join('')}</div>`;
+    v.innerHTML = `<div class="noprint"><div class="row"><button class="btn" id="add">새 주제 추가하기</button><button class="btn line" id="pr">토의 카드 인쇄하기</button><button class="btn line" id="hw">한글 파일(hwpx)로 내려받기</button><button class="btn line" id="mdc">전체 글로 복사</button><label class="btn line">한글 카드 파일로 바꾸기<input type="file" accept=".hwpx" hidden id="hx"></label></div><p class="muted">토의 주제는 관리자만 볼 수 있습니다. ‘숨기기’를 누르면 인쇄물에서 빠집니다.</p>${A.topics.map((t, i) => `<div class="tp ${t.active ? '' : 'off'}"><div><b>${t.ord}. ${esc(t.title)}</b><p class="muted">${esc(t.area)}</p></div><button class="btn small line" data-a="up" data-i="${i}" ${i ? '' : 'disabled'} aria-label="위로 옮기기">위로</button><button class="btn small" data-a="ed" data-i="${i}">고치기</button><button class="btn small line" data-a="hide" data-i="${i}">${t.active ? '숨기기' : '보이기'}</button><button class="link muted" data-a="del" data-i="${i}">삭제</button></div>`).join('')}</div><div class="printonly">${A.topics.filter(t => t.active).map(t => `<div class="card body"><h2>${t.ord}. ${esc(t.title)}</h2><p><b>핵심 질문</b> ${esc(t.question)}</p>${md(t.body)}</div>`).join('')}</div>`;
     $('#add').onclick = () => edit({ title: '', area: '', question: '', body: '### 알고 계셨나요?\n\n- \n\n### 이야기 나눌 질문\n\n1. ', keywords: [] }); $('#pr').onclick = () => print();
     $('#hx').onchange = e => upCards(e.target.files[0]);
+    $('#hw').onclick = async e => {
+      const btn = e.target, was = btn.textContent; btn.disabled = true; btn.textContent = '만드는 중입니다.';
+      const need = (ok, src) => ok() ? 0 : new Promise((y, n) => { const sc = document.createElement('script'); sc.src = src; sc.onload = y; sc.onerror = () => n(new Error('파일을 불러오지 못했습니다.')); document.head.append(sc); });
+      try {
+        await need(() => window.JSZip, 'assets/vendor/jszip.min.js'); await need(() => window.CardHwpx, 'assets/cardhwpx.js');
+        const list = A.topics.filter(t => t.active).sort((a, b) => a.ord - b.ord);
+        const blob = await CardHwpx.make(list, { title: '2027학년도 교육과정 성찰 협의회 토의 카드', sub: '2026. 12. 23.(수) 14:00 · 도서관' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '2027학년도 교육과정 성찰 협의회 토의 카드.hwpx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      } catch (x) { note('한글 파일을 만들지 못했습니다. ' + x.message); }
+      btn.disabled = false; btn.textContent = was;
+    };
     $('#mdc').onclick = e => copy(A.topics.filter(t => t.active).map(t => `## ${t.ord}. ${t.title}\n\n**핵심 질문:** ${t.question}\n\n${t.body}`).join('\n\n---\n\n'), e.target);
     $$('[data-a]').forEach(b => b.onclick = async () => { const i = +b.dataset.i, t = A.topics[i], a = b.dataset.a; if (a === 'ed') return edit(t); try { if (a === 'del') { if (!await sure(`‘${t.title}’ 주제를 삭제할까요? 되돌릴 수 없습니다. 잠시 빼려면 숨기기를 쓰세요.`, '삭제하기')) return; await call('mr_admin_del', { kind: 'topics', id: t.id }); } else await call('mr_admin_put', { kind: 'topics', rows: a === 'hide' ? [{ ...t, active: !t.active }] : [{ ...t, ord: A.topics[i - 1].ord }, { ...A.topics[i - 1], ord: t.ord }] }); reload(); } catch (x) { note(x.message); } });
   }
